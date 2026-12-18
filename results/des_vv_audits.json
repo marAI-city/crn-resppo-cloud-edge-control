@@ -268,6 +268,10 @@
       "CRN_ResPPO": {
         "median_ms": 1.9874,
         "p95_ms": 2.0491
+      },
+      "Safe_4D_RLS_MPC": {
+        "median_ms": 1.6675,
+        "p95_ms": 1.8231
       }
     }
   }

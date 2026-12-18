@@ -1,0 +1,50 @@
+{
+  "u1-10": {
+    "mean_rho": 0.938,
+    "mean_var_RB": 4828.1,
+    "mean_var_diff": 740.5,
+    "vrf_mean_of_ratios": 9.39,
+    "vrf_ratio_of_means": 6.52,
+    "vrf_median": 8.22
+  },
+  "u11-20": {
+    "mean_rho": 0.956,
+    "mean_var_RB": 4461.2,
+    "mean_var_diff": 492.7,
+    "vrf_mean_of_ratios": 10.69,
+    "vrf_ratio_of_means": 9.05,
+    "vrf_median": 10.47
+  },
+  "u21-30": {
+    "mean_rho": 0.945,
+    "mean_var_RB": 5203.2,
+    "mean_var_diff": 773.9,
+    "vrf_mean_of_ratios": 9.25,
+    "vrf_ratio_of_means": 6.72,
+    "vrf_median": 8.23
+  },
+  "u31-40": {
+    "mean_rho": 0.942,
+    "mean_var_RB": 3611.9,
+    "mean_var_diff": 748.1,
+    "vrf_mean_of_ratios": 6.65,
+    "vrf_ratio_of_means": 4.83,
+    "vrf_median": 6.42
+  },
+  "u41-50": {
+    "mean_rho": 0.937,
+    "mean_var_RB": 4666.6,
+    "mean_var_diff": 891.7,
+    "vrf_mean_of_ratios": 6.9,
+    "vrf_ratio_of_means": 5.23,
+    "vrf_median": 6.48
+  },
+  "u1-50_all": {
+    "mean_rho": 0.935,
+    "mean_var_RB": 4510.3,
+    "mean_var_diff": 744.7,
+    "vrf_mean_of_ratios": 6.77,
+    "vrf_ratio_of_means": 6.06,
+    "vrf_median": 6.03
+  }
+}

@@ -90,6 +90,16 @@
       "C2_Power": 1.689,
       "Mean_SimPy_Return": -205.35,
       "SD_tr": 14.35
+    },
+    "Safe_4D_RLS_MPC": {
+      "C1_ClarkNet_1x_Return": -160.61,
+      "C1_SLA_pct": 97.14,
+      "C1_Power": 1.609,
+      "C2_ClarkNet_Outage_Return": -246.64,
+      "C2_SLA_pct": 90.76,
+      "C2_Power": 1.731,
+      "Mean_SimPy_Return": -203.63,
+      "SD_tr": 0.0
     }
   },
   "simpy_wilcoxon_vs_crn": {
@@ -124,6 +134,10 @@
     "Std_ResPPO_20k": {
       "delta": -1.79,
       "p": 0.33026123046875
+    },
+    "Safe_4D_RLS_MPC": {
+      "delta": -1.73,
+      "p": 0.93408203125
     }
   },
   "coldstart_sensitivity": {
@@ -133,7 +147,8 @@
       "Safe_Economic_MPC": -261.21,
       "FS_PPO_100k": -224.38,
       "Std_ResPPO_20k": -245.86,
-      "CRN_ResPPO_20k": -244.83
+      "CRN_ResPPO_20k": -244.83,
+      "Safe_4D_RLS_MPC": -304.55
     },
     "tboot_1.0s": {
       "Smooth_MPC": -326.23,
@@ -141,7 +156,8 @@
       "Safe_Economic_MPC": -261.25,
       "FS_PPO_100k": -225.82,
       "Std_ResPPO_20k": -247.23,
-      "CRN_ResPPO_20k": -244.97
+      "CRN_ResPPO_20k": -244.97,
+      "Safe_4D_RLS_MPC": -315.92
     },
     "tboot_2.0s": {
       "Smooth_MPC": -331.02,
@@ -149,7 +165,8 @@
       "Safe_Economic_MPC": -260.83,
       "FS_PPO_100k": -229.43,
       "Std_ResPPO_20k": -258.6,
-      "CRN_ResPPO_20k": -255.67
+      "CRN_ResPPO_20k": -255.67,
+      "Safe_4D_RLS_MPC": -317.38
     }
   },
   "elapsed_sec": 195.56

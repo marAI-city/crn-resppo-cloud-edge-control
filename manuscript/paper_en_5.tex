@@ -1,0 +1,595 @@
+% ============================================================================
+% Elsevier Simulation Modelling Practice and Theory (SIMPAT) --- CAS LaTeX (cas-dc.cls)
+% Authors: Sooyoung Jang, Sungpil Woo*, Ahyun Lee* (Hanbat National University)
+% Reference Style: Numbered in citation order (elsarticle-num + natbib[numbers])
+% ============================================================================
+\documentclass[a4paper,fleqn]{cas-dc}
+
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage{amsmath,amssymb,amsthm,bm}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{makecell}
+\usepackage{placeins}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+
+\newtheorem{proposition}{Proposition}
+
+\RenewDocumentCommand\printorcid{}{}
+
+\renewcommand{\dbltopfraction}{0.95}
+\renewcommand{\textfraction}{0.05}
+\renewcommand{\dblfloatpagefraction}{0.75}
+\setcounter{dbltopnumber}{3}
+
+\sloppy
+
+\begin{document}
+\let\WriteBookmarks\relax
+\def\floatpagepagefraction{1}
+\def\textpagefraction{.001}
+
+\shorttitle{Safe Residual RL with CRN for Cloud--Edge Simulation Control}
+\shortauthors{S. Jang et al.}
+
+\title[mode = title]{Safe Residual Reinforcement Learning with Common Random Numbers for Cloud--Edge Simulation Control}
+
+\author[1]{Sooyoung Jang}
+\ead{syjang@hanbat.ac.kr}
+\credit{Conceptualization, Methodology, Software, Validation, Formal analysis, Investigation, Data curation, Visualization, Writing -- original draft}
+
+\author[1]{Sungpil Woo}
+\cormark[1]
+\ead{woosungpil@hanbat.ac.kr}
+\credit{Conceptualization, Methodology, Validation, Supervision, Writing -- review \& editing}
+
+\author[2]{Ahyun Lee}
+\cormark[1]
+\ead{ahyun@hanbat.ac.kr}
+\credit{Conceptualization, Methodology, Validation, Supervision, Project administration, Writing -- review \& editing}
+
+\affiliation[1]{organization={Department of Computer Engineering, Hanbat National University},
+            addressline={125 Dongseo-daero, Yuseong-gu},
+            city={Daejeon},
+            postcode={34158},
+            country={Republic of Korea}}
+
+\affiliation[2]{organization={Department of Intelligent Media Engineering, Hanbat National University},
+            addressline={125 Dongseo-daero, Yuseong-gu},
+            city={Daejeon},
+            postcode={34158},
+            country={Republic of Korea}}
+
+\cortext[1]{Corresponding authors.}
+
+\begin{abstract}
+Closed-loop orchestration in cloud--edge clusters requires controllers that protect service-level agreements, curb cubic edge processor power and linear cloud container costs, and remain stable under flash crowds, partial edge outages, and telemetry lag. Linear Model Predictive Control (MPC) adapts online yet misses nonlinear power and queueing dynamics, whereas end-to-end deep reinforcement learning requires large simulation budgets and degrades under unseen faults. This paper presents a safe hybrid controller coupling a delay-aligned convex Economic Recursive Least-Squares MPC backbone with an innovation-gated residual Proximal Policy Optimization (PPO) actor and a three-rule asymmetric safety guardrail. Offline training pairs baseline and residual rollouts via substream-synchronized Common Random Numbers under equal simulator-call accounting. Evaluated across eight training seeds and twenty evaluation seeds on an analytically verified discrete-event simulator driven by real Microsoft Azure Functions 2019 and NASA HTTP traces, the controller achieves the highest aggregate six-scenario return, significantly outperforming convex Economic MPC, guardrail-matched Safe 4D MPC, and fivefold-budget end-to-end PPO while beating Safe Economic MPC across seven of eight training seeds and cutting inter-seed variance nearly eightfold via its residual backbone. Policies transfer zero-shot onto an independent SimPy engine on real-time ClarkNet traffic and run under two milliseconds per step on one CPU thread.
+\end{abstract}
+
+% Research Highlights are provided in separate file highlights_simpat.txt (5 items, each <= 85 chars)
+
+\begin{keywords}
+Cloud--edge simulation control \sep Discrete-event simulation \sep Economic model predictive control \sep Residual reinforcement learning \sep Common random numbers \sep Cross-simulator validation
+\end{keywords}
+
+\maketitle
+
+% ============================================================================
+% 1. INTRODUCTION
+% ============================================================================
+\section{Introduction}\label{sec:intro}
+
+Latency-sensitive web and serverless services increasingly span resource-constrained edge clusters and elastic cloud data centers \citep{nieto2025comparing,khoshvaght2025multiobjective}. Orchestrating this two-tier continuum requires coordinating four coupled actuators: edge dynamic voltage and frequency scaling (DVFS), integer cloud container replicas, ingress edge-to-cloud traffic offloading, and overload request diversion. In a multi-access edge computing (MEC) and Kubernetes deployment, these levers correspond to Linux \texttt{cpufreq} P-state governors, Horizontal Pod Autoscaler (HPA) replica targets, Layer-7 ingress routing weights, and adaptive load shedding driven by asynchronous Prometheus telemetry. The operational objective is inherently one-sided and nonlinear: meeting a Service-Level Agreement (SLA) latency deadline incurs no over-achievement penalty, whereas excess provisioning wastes energy under cubic CMOS edge power laws and linear cloud container billing \citep{beloglazov2012energy,agosjawaddi2024integrating}. Live clusters simultaneously face diurnal cycles, sudden flash crowds, partial hardware outages, container cold-start provisioning delays, discrete hardware states, and monitoring lag \citep{loridobotran2014review,qu2018autoscaling,zafeiropoulos2022reinforcement}.
+
+Comparative studies in edge--cloud orchestration expose a fundamental trade-off between classical control and model-free deep reinforcement learning (DRL) \citep{nieto2025comparing}. Deadband HPA rules and multi-loop Proportional--Integral--Derivative (PID) loops execute in microseconds but struggle with multi-actuator coupling and container boot delays \citep{loridobotran2014review,qu2018autoscaling}. Online Recursive Least-Squares Model Predictive Control (RLS-MPC) with an offset-free disturbance observer adapts rapidly to plant shifts \citep{pannocchia2003disturbance,maeder2009linear,zhang2026mpc}, and Economic MPC can even embed known convex power costs directly inside the receding-horizon optimization \citep{rawlings2012economic,ellis2014tutorial}. Yet local affine queueing approximations cannot capture non-convex multi-server queueing knees, empirical heavy-tailed execution bursts, or proactive cold-start pre-warming. Conversely, end-to-end Proximal Policy Optimization (PPO) \citep{schulman2017proximal,rossi2019horizontal} learns nonlinear policies from interaction but exhibits large sample complexity, wide inter-seed variance, and severe degradation under out-of-distribution (OOD) hardware outages \citep{nieto2025comparing}.
+
+Simulation modeling and verification play three essential roles in resolving this dilemma. First, transient queue carryover, heavy-tailed execution times, and container boot races require request-level discrete-event simulation (DES) calibrated against real production traces \citep{calheiros2011cloudsim,andreoli2025cloudsim7g,shahrad2020serverless,arlitt1997internet} and verified against exact analytical queueing theory \citep{harcholbalter2013performance,sargent2013verification}. Second, paired Common Random Numbers (CRN) with per-epoch substreams \citep{glasserman1992crn,lecuyer2002object} can reduce policy-gradient variance during offline residual RL training, provided the doubled simulator-call cost is accounted for explicitly and audited empirically \citep{law2017tutorial}. Third, guarding against single-simulator bias requires independent cross-engine validation under altered queueing disciplines and real-time traces, analogous to recent multi-simulator verification practice in \emph{Simulation Modelling Practice and Theory} \citep{peng2027identifying,fachada2017model,durst2022novel}.
+
+This paper addresses these modeling, control, and verification requirements through four contributions:
+\begin{enumerate}
+    \item \emph{Verified real-trace DES testbed.} We build an event-driven cloud--edge DES verified against analytical Erlang-C ($M/M/4$, $<0.91\%$ error) and Pollaczek--Khinchine ($M/G/1$, $<1.66\%$ error) formulas plus four structural invariants, driven by real one-minute Microsoft Azure Functions 2019 HTTP invocation and execution-duration traces \citep{shahrad2020serverless} (chronological Days 1--7 train / Days 8--14 test) and an unseen NASA KSC 10-second HTTP transfer trace \citep{arlitt1997internet}, with physically corrected outage edge power and a one-sided SLA-versus-cost objective.
+    \item \emph{Simplified safe hybrid control atop Convex Economic MPC.} We couple a delay-aligned convex Economic RLS-MPC backbone (embedding the exact cubic edge DVFS and linear cloud replica power cost in a 50-iteration projected-gradient solver) with an innovation-gated residual PPO actor and a consolidated three-rule Asymmetric Safety Guardrail ($\Pi_{\text{guard}}$), reducing auxiliary guardrail and adaptation heuristics from 34 ad-hoc constants to 7 physically anchored parameters.
+    \item \emph{Equal-budget multi-seed benchmark and isolated causal ablations.} Across 8 training seeds and 20 evaluation seeds over all six scenarios (including Lag-1 and Lag-2 stress tests), we compare against 13 baselines---including fair guardrail-matched Safe Economic MPC, Safe 4D RLS-MPC, and equal-simulator-call Standard Residual PPO---reporting dual-unit statistics (20-evaluation-seed Holm--Bonferroni Wilcoxon and 8-training-seed Mann--Whitney / Brown--Forsythe tests), per-actuator replica churn, and five separated causal ablations.
+    \item \emph{Cross-engine SimPy validation, CRN audit, and Sobol GSA.} We validate trained policies zero-shot on an independent \texttt{SimPy~4.1.2} two-stage processor-sharing microservice engine driven by real-time 2-second (1:1 unscaled) ClarkNet HTTP traffic with stochastic log-normal cold starts, audit cold-start ratio sensitivity across $4\times$ boot-time variation, characterize 10-update online and post-convergence CRN variance reduction, profile single-thread CPU latency up to 32 actuators, and perform a post-hoc CRN-controlled Sobol global sensitivity analysis ($N=2,048$).
+\end{enumerate}
+
+The remainder of the paper is organized as follows. Section~\ref{sec:related} reviews cloud--edge DES, economic and residual MPC, and simulation V\&V. Section~\ref{sec:model} presents the DES plant, analytical verification, real traces, and one-sided objective. Section~\ref{sec:method} details the delay-aligned Economic RLS-MPC backbone, innovation-gated residual PPO, safety guardrail, and CRN accounting. Section~\ref{sec:results} reports the multi-seed benchmark, physical KPIs, five-component ablations, CRN audit, and independent \texttt{SimPy} cross-validation. Section~\ref{sec:vv} evaluates CPU scalability and CRN-Sobol sensitivity. Section~\ref{sec:discussion} examines threats to validity, deployment implications, and conclusions.
+
+% ============================================================================
+% 2. RELATED WORK
+% ============================================================================
+\section{Related Work}\label{sec:related}
+
+\subsection{Cloud--Edge DES, Real Workloads, and Autoscaling}
+Event-driven simulators such as CloudSim \citep{calheiros2011cloudsim} and CloudSim~7G \citep{andreoli2025cloudsim7g} underpin research on multi-tier virtualization, queue contention, and energy-aware scheduling \citep{beloglazov2012energy}. Recent work links cloud DES kernels to reinforcement learning wrappers for energy-driven scaling \citep{agosjawaddi2024integrating} and serverless autoscaling \citep{zafeiropoulos2022reinforcement}. Autoscaling taxonomies \citep{loridobotran2014review,qu2018autoscaling} show that reactive threshold rules and PID loops underperform whenever container cold-start delays interact with bursty arrivals. Empirical workload analyses of production serverless functions \citep{shahrad2020serverless} and web servers \citep{arlitt1997internet} further document heavy-tailed execution durations and sharp sub-minute traffic bursts that steady-state queueing approximations fail to capture. Although multi-objective DRL can balance latency and energy in stationary edge--IoT networks \citep{khoshvaght2025multiobjective,rossi2019horizontal}, comparative evaluations in the edge--cloud continuum report that model-free DRL suffers severe reliability loss under unseen infrastructure faults relative to control-theoretic baselines \citep{nieto2025comparing}.
+
+\subsection{Economic Offset-Free MPC and Safe Residual RL}
+Offset-free MPC augments a receding-horizon optimization with a disturbance observer to remove steady-state bias under plant--model mismatch \citep{pannocchia2003disturbance,maeder2009linear}. Economic MPC replaces pure setpoint tracking with direct optimization of physical operating costs inside the control horizon \citep{rawlings2012economic,ellis2014tutorial}, making it a stringent baseline when analytical energy curves (such as cubic CMOS power) are known. Under measurement dead time, aligning regressor timestamps and applying predictive lead compensation prevents identification drift and lag-induced oscillation \citep{normeyrico2008deadtime}. Learning-enhanced MPC and residual RL \citep{johannink2019residual,han2025drmpc,zhang2026mpc} retain an analytical controller backbone while training a policy to capture unmodeled nonlinearities, complemented by action-smoothing regularization \citep{mysore2021regularizing}. In safe learning surveys \citep{brunke2022safe}, formal Control Barrier Functions (CBFs) \citep{ames2019control} guarantee forward invariance given certified continuous-time dynamics; in discrete-event queueing systems lacking closed-form Lyapunov/barrier certificates, practical safety filters instead rely on bounded physical guardrails and innovation-triggered fallback to a verified analytical controller.
+
+\subsection{Simulation V\&V, Variance Reduction, and Cross-Validation}
+Rigorous simulation verification and validation (V\&V) spans conceptual validation against analytical queueing theory \citep{harcholbalter2013performance}, formal and specification-based checking \citep{sargent2013verification,hollmann2014family,foures2016specification}, metamorphic and modular rapid V\&V \citep{olsen2019increasing,durst2022novel,xie2025modular}, model-independent output comparison \citep{fachada2017model}, and multi-simulator cross-validation to guard against engine-specific artifacts \citep{peng2027identifying}. For simulation optimization, Common Random Numbers (CRN) implemented via independent random-number substreams \citep{lecuyer2002object} can substantially reduce estimator variance \citep{glasserman1992crn}, though Glasserman and Yao caution that CRN monotonicity may weaken in discrete-event networks with state-dependent routing or threshold discontinuities. Finally, sound experimental design \citep{law2017tutorial} pairs multi-seed testing with variance-based Sobol--Jansen global sensitivity analysis \citep{jansen1999analysis,saltelli2010variance} executed under fixed CRN to eliminate Monte Carlo estimator pollution.
+
+% ============================================================================
+% 3. DISCRETE-EVENT SIMULATION MODEL & PROBLEM FORMULATION
+% ============================================================================
+\section{Discrete-Event Simulation Model and Verification}\label{sec:model}
+
+\subsection{Request-Level Event-Driven Cloud--Edge DES Plant}
+We implement a request-level priority-queue DES (\texttt{heapq}) modeling a two-tier cloud--edge cluster over discrete control epochs $k \in \{0,\dots,T-1\}$ of duration $\Delta t = 2.0\text{ s}$. Each episode initializes at $C_0 = 5$ active cloud replicas (scaling to $C_{\text{target}} = 6$ at neutral command $\mathbf{u} = \mathbf{0}$, $f_{\text{edge}} = 1.05\text{ GHz}$), with residual server busy times and pending container boots persisting continuously across epoch boundaries. Simultaneous priority-queue ties place \texttt{REPLICA\_READY} events ahead of \texttt{ARRIVAL} events so newly provisioned containers accept arriving traffic deterministically.
+
+During epoch $k$, request arrivals follow a non-homogeneous Poisson process with rate $\lambda_k = \lambda_0 m_k$ ($\lambda_0 = 160\text{ req/s}$, roughly $320$ requests per nominal epoch), generated via inverse-transform inter-arrivals $\tau_i = -\ln(U_i^{\text{arr}})/\lambda_k$ to preserve CRN monotonicity \citep{glasserman1992crn}. Rather than assuming synthetic service distributions, each request's base compute demand $w_i$ is drawn via inverse-transform lookup on a trace-derived empirical quantile table $Q_{\text{emp}}(U_i^{\text{job}})$ calibrated to $36.0\text{ ms}$ mean edge compute work (Section~\ref{sec:traces}), scaled by a scenario workload factor $s_{\text{job},k}$ and bounded to $[0.006, 0.38]\text{ s}$.
+
+The edge tier provides $N_{\text{edge},k} = \max(1,\mathrm{round}(N_0 c_{\text{edge},k}))$ active CPU cores ($N_0 = 4$, health ratio $c_{\text{edge},k} \in (0,1]$) and the cloud tier provides $C_k \in \{2,\dots,10\}$ integer container replicas, each modeled as a multi-server FIFO $G/G/c$ min-heap. The normalized control vector $\mathbf{u}_k = [u_{k,0}, u_{k,1}, u_{k,2}, u_{k,3}]^\top \in [-1,1]^4$ maps to physical actuators:
+\begin{align}
+f_{\text{edge},k} &= 1.05 + 0.55\,u_{k,0} \in [0.50, 1.60]\text{ GHz}, \label{eq:act1}\\
+C_{\text{target},k} &= \mathrm{clip}\!\big(\mathrm{round}(6 + 4\,u_{k,1}),\; 2,\; 10\big), \\
+p_{\text{edge},k} &= 0.50 + 0.35\,u_{k,2} \in [0.15, 0.85], \\
+s_{\text{div},k} &= 0.50 + 0.50\,u_{k,3} \in [0.0, 1.0]. \label{eq:act4}
+\end{align}
+Under hardware quantization (scenarios S4 and S4b), $f_{\text{edge},k}$ snaps to five discrete DVFS P-states $\{0.50, 0.775, 1.05, 1.325, 1.60\}\text{ GHz}$, while $p_{\text{edge},k}$ and $s_{\text{div},k}$ snap to 10\% and 20\% increments.
+
+Scale-up requests ($C_{\text{target},k}$ exceeding active plus booting replicas) schedule \texttt{REPLICA\_READY} events after a cold-start provisioning delay $t_{\text{boot}} = 1.0\text{ s}$; scale-down cancels pending boots before gracefully retiring surplus replicas. Arriving requests route to the edge with probability $p_{\text{edge},k}$ (via synchronized draw $U_i^{\text{route}}$). Stateless spillover (one-third of edge-bound requests) diverts to the cloud with an $18\text{ ms}$ redirect hop when predicted edge wait exceeds $0.095 - 0.055\,s_{\text{div},k}$ and the cloud queue is shorter; extreme predicted wait exceeding $0.240 - 0.115\,s_{\text{div},k}$ triggers overload shedding (counted as an SLA miss). Edge requests execute at speed $1.15\,f_{\text{edge},k}$ with $8\text{ ms}$ local RTT, while cloud containers run at fixed vCPU speed $0.90$ with WAN RTT $L_{\text{wan},k}$ ($42\text{ ms}$ nominal).
+
+Physically consistent cluster power scales with active edge core health $c_{\text{edge},k} = N_{\text{edge},k}/N_0$ so failed edge nodes draw zero power during hardware outages \citep{beloglazov2012energy}:
+\begin{equation}\label{eq:power}
+P_k = \underbrace{c_{\text{edge},k}\big(0.20 + 0.55\,f_{\text{edge},k}^3\big)}_{P_{\text{edge},k}} \;+\; \underbrace{0.14\,C_{\text{target},k}}_{P_{\text{cloud},k}}.
+\end{equation}
+Because edge power rises cubically with DVFS frequency while cloud container cost scales linearly, operating edge silicon near $1.60\text{ GHz}$ is far less efficient than pairing moderate edge frequency with elastic cloud replicas.
+
+\subsection{Operational Verification Against Queueing Theory and Invariants}\label{sec:des_verify}
+To verify simulator correctness independently of any controller \citep{sargent2013verification,harcholbalter2013performance}, we ran a standalone verification suite (\texttt{verify\_des.py}) testing two exact analytical queueing models and four structural invariants:
+\begin{itemize}
+    \item \emph{Multi-server $M/M/4$ (Erlang-C):} Fixing $c=4$ servers, exponential service mean $40\text{ ms}$, and zero spillover across loads $\rho \in \{0.30, 0.50, 0.70, 0.85\}$ ($400,000$ steady-state requests per point after discarding $100$ warmup epochs), simulated mean response time $W$ ($40.59$--$86.73\text{ ms}$) matches the exact Erlang-C formula ($40.53$--$85.95\text{ ms}$) within $0.149\%$--$0.906\%$ relative error ($0.111\%$--$1.728\%$ on mean wait $W_q$).
+    \item \emph{Heavy-tailed $M/G/1$ (Pollaczek--Khinchine):} Under a single server with log-normal service times ($CV^2 = 2.0$, mean $40\text{ ms}$) across $\rho \in \{0.30, 0.50, 0.70, 0.85\}$, simulated $W$ ($65.74$--$377.57\text{ ms}$) matches the exact Pollaczek--Khinchine formula ($65.71$--$380.00\text{ ms}$) within $0.037\%$--$1.655\%$ relative error ($0.168\%$--$2.208\%$ on $W_q$).
+    \item \emph{Structural invariants:} Across $76,756$ simulated multi-regime requests, request conservation (arrivals $=$ completed $+$ shed, with zero out-of-bound metrics), within-epoch and cross-epoch \texttt{REPLICA\_READY} boot timing, bitwise CRN substream reproducibility (maximum trajectory difference $0.0$), and outage edge-power proportionality ($P_{\text{edge}}$ ratio exactly $0.250000\times$ at $c_{\text{edge}}=0.25$) all pass without exception.
+\end{itemize}
+
+\subsection{Real Public Workloads, Time Scaling, and Objective}\label{sec:traces}
+To eliminate synthetic traffic and service-time assumptions, we drive our experiments exclusively with three public production HTTP traces:
+\begin{enumerate}
+    \item \emph{Microsoft Azure Functions Dataset 2019 (HTTP triggers)} \citep{shahrad2020serverless}: 14 consecutive days at one-minute resolution ($20,160$ real minutes, $2.81\times 10^9$ HTTP invocations). Interactive HTTP functions (daily average in $[5, 500]\text{ ms}$, $\text{Count}>0$) are aggregated via each function's four measured quantiles ($p_{25}, p_{50}, p_{75}, p_{99}$, each weighted $\text{Count}/4$) clipped to $[5, 450]\text{ ms}$. Within this truncated range, a dense cluster of fast $10$--$70\text{ ms}$ handlers alongside high-volume $275$--$290\text{ ms}$ handlers yields a bimodal, left-skewed empirical CDF (Days 1--7: $p_{25}=70.0\text{ ms}$, median $275.0\text{ ms}$, $p_{75}=287.0\text{ ms}$, P95 $402.0\text{ ms}$, mean $215.56\text{ ms}$; Days 8--14: mean $215.39\text{ ms}$, median $276.0\text{ ms}$, P95 $406.0\text{ ms}$), explaining why the empirical mean lies below the median. Because the DES models edge compute work rather than end-to-end Azure gateway wall time, $Q_{\text{emp}}$ multiplies raw Azure durations by a fixed training-derived calibration factor $0.036 / 0.21556 = 0.16702$, mapping mean base compute work to $36.0\text{ ms}$ (train median $45.9\text{ ms}$, P95 $67.1\text{ ms}$; test mean $36.0\text{ ms}$, median $46.1\text{ ms}$, P95 $67.8\text{ ms}$) while preserving the exact empirical CDF shape. Chronological Days 1--7 (minutes $0$--$10,079$) drive offline RL training and validation; held-out Days 8--14 (minutes $10,080$--$20,159$, $7.04\times$ peak-to-trough with an authentic $5.60\times$ Day 9 flash crowd, Fig.~\ref{fig:traces_train}a) drive S1--S4 and S4b.
+    \item \emph{NASA Kennedy Space Center HTTP Log (July 1995)} \citep{arlitt1997internet}: $1,891,714$ one-second requests over $27.56$ days aggregated into 10-second bins (peak window dynamic swing $8.65\times$). Empirical response-byte quantiles $b$ map to load-matched compute work via $w(b) = \mathrm{clip}\big(0.014 + 0.022\,\ln(1+b)/\overline{\ln(1+b)},\; 0.008,\; 0.35\big)\text{ s}$ ($14\text{ ms}$ protocol/parse base plus $22\text{ ms}$ mean log-compressed payload serialization, $36.0\text{ ms}$ mean), driving unseen cross-domain scenario S5.
+    \item \emph{ClarkNet ISP HTTP Log (August 1995)} \citep{arlitt1997internet}: $1,654,882$ one-second requests over $7.0$ days aggregated at 2-second (1:1 real-time) and 10-second resolutions with the identical byte-to-work mapping $w(b)$, driving the independent \texttt{SimPy} cross-engine benchmark (Section~\ref{sec:simpy}).
+\end{enumerate}
+
+Mapping one-minute Azure buckets onto $\Delta t = 2.0\text{ s}$ epochs creates a $30\times$ accelerated stress-testing horizon ($10\times$ shorter compression than hourly traces, while S5 NASA 10s uses $5\times$ and ClarkNet 2s uses exact $1\times$ real time). To verify that accelerated pacing does not distort controller rankings relative to container boot time, Section~\ref{sec:simpy} additionally audits a $4\times$ sweep of the cold-start-to-epoch ratio ($t_{\text{boot}} \in \{0.5, 1.0, 2.0\}\text{ s}$). Table~\ref{tab:des_params} summarizes all six primary evaluation scenarios with exact test-split window indices; offline RL training observes only healthy Days 1--7 episodes ($c_{\text{edge}}=1.0$, $L_{\text{wan}}=42\text{ ms}$, zero lag, continuous actuators).
+
+\begin{table*}[t]
+\centering
+\caption{Real production traces, exact held-out primary DES evaluation windows (disjoint from Azure Days 1--7 training), and analytical DES verification audit.}
+\label{tab:des_params}
+\scriptsize
+\setlength{\tabcolsep}{1.7pt}
+\begin{tabular}{@{}llllll@{}}
+\toprule
+Scenario & Source Trace & Test Window & Load \& Job Scaling & Fault / Infra. Shift & Telemetry \\
+\midrule
+S1: Diurnal & Azure D8--14 (1m) & D8: $0$--$79$ & $1.0\times$ load, $1.0\times$ job & Nominal healthy cluster & Lag $0$, cont. \\
+S2: Flash Crowd & Azure D9 (1m) & D9: $2475$--$2554$ & $0.42\times$ ($5.60\times$ peak), $1.15\times$ job ($k{\ge}25$) & Viral surge + heavy jobs & Lag $0$, cont. \\
+S3: Edge Outage & Azure D8--14 (1m) & D12: $5760$--$5839$ & $1.35\times$ load, $1.10\times$ job ($k{\ge}20$) & 75\% edge loss ($k{\ge}20$), WAN $50\text{ ms}$ ($k{\ge}45$) & Lag $0$, cont. \\
+S4: Deploy Lag-1 & Azure D8--14 (1m) & D13: $7200$--$7279$ & $1.55\times$ ($k{\in}[30,59]$), $1.20\times$ job ($k{\ge}30$) & 25\% edge loss, WAN $62\text{ ms}$ ($k{\ge}55$) & Lag $1$, 5-state \\
+S4b: Lag-2 Stress & Azure D8--14 (1m) & D13: $7200$--$7279$ & $1.55\times$ ($k{\in}[30,59]$), $1.20\times$ job ($k{\ge}30$) & 25\% edge loss, WAN $62\text{ ms}$ ($k{\ge}55$) & Lag $2$, 5-state \\
+S5: External NASA & NASA 1995 (10s) & bins $91375$--$91454$ & $1.0\times$ ($8.65\times$ swing), NASA $w(b)$ & Unseen non-Azure domain & Lag $0$, cont. \\
+\bottomrule
+\end{tabular}
+\vspace{2pt}
+\begin{minipage}{\textwidth}\scriptsize
+Azure test-split minute $0$ corresponds to global minute $10,080$ (start of Day 8). Plant constants: $\Delta t = 2.0\text{ s}$, $\lambda_0 = 160\text{ req/s}$, $N_0 = 4$ edge cores (RTT $8\text{ ms}$), $C_0=5$ initial / $C \in \{2,\dots,10\}$ replicas ($t_{\text{boot}} = 1.0\text{ s}$, WAN $42\text{ ms}$), $Q_{\text{emp}}$ mean $36.0\text{ ms}$, SLA deadline $L^* = 145\text{ ms}$, $w^* = 0.90$, $T=80$ eval / $50$ train epochs. Analytical verification (\texttt{verify\_des.py}, $\rho\in\{0.30,0.50,0.70,0.85\}$): $M/M/4$ Erlang-C max $W$ error $0.906\%$; $M/G/1$ Log-Normal ($CV^2=2.0$) Pollaczek--Khinchine max $W$ error $1.655\%$; all 4 invariants ($76,756$ reqs conservation, cold-start timing, CRN bitwise diff $0.0$, outage power $0.2500\times$) PASS.
+\end{minipage}
+\end{table*}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=\textwidth]{figures/fig2_traces_and_training.pdf}
+    \caption{(a) Authentic 14-day Microsoft Azure Functions 2019 1-min HTTP trace showing the chronological Days 1--7 / Days 8--14 split, the unseen Day 9 $5.60\times$ flash crowd (S2), and the external NASA KSC 1995 10-second burst inset (S5, $8.65\times$ swing). (b) Equal-simulator-budget validation convergence over eight independent training seeds (mean $\pm 1\;\text{SD}_{\text{tr}}$) relative to Safe Economic RLS-MPC ($0.0$).}
+    \label{fig:traces_train}
+\end{figure*}
+
+Unlike symmetric setpoint objectives that erroneously penalize exceeding an SLA target, we formulate the per-epoch reward strictly as a one-sided SLA-versus-cost trade-off:
+\begin{equation}\label{eq:reward}
+r_k = r_k^{\text{sla}} + r_k^{\text{cost}} + r_k^{\text{tail}} + r_k^{\text{smooth}},
+\end{equation}
+where each term uses physical units anchored at $w^* = 0.90$ and $L^* = 145\text{ ms}$:
+\begin{align}
+r_k^{\text{sla}} &= -6.0\,[w^* - w_k]_+ - 28.0\,[w^* - w_k]_+^2, \label{eq:rsla} \\
+r_k^{\text{cost}} &= -1.35\,P_k, \label{eq:rcost} \\
+r_k^{\text{tail}} &= -1.2\,\xi_k - 2.5\,\xi_k^2, \label{eq:rtail} \\
+r_k^{\text{smooth}} &= -1.60\,\|\mathbf{u}_k - \mathbf{u}_{k-1}\|_2^2, \label{eq:rsmooth}
+\end{align}
+with $[x]_+ = \max(0, x)$, $\xi_k = [(L_{95,k} - L^*)/100]_+$, and episode return $R = \sum_{k=0}^{T-1} r_k$. Exceeding $w^* = 90\%$ SLA compliance incurs zero penalty; excess capacity is discouraged solely through physical cluster power $P_k$ (Eq.~\ref{eq:power}) and actuation smoothness $r_k^{\text{smooth}}$.
+
+% ============================================================================
+% 4. PROPOSED METHODOLOGY
+% ============================================================================
+\section{Proposed Methodology}\label{sec:method}
+
+Figure~\ref{fig:arch} depicts the offline CRN training loop and online closed-loop deployment pipeline. Rather than layering complex ad-hoc heuristics over a weak linear tracker, we organize the controller around three physically grounded principles---(1) Delay-Aligned Convex Economic RLS-MPC, (2) Innovation-Aware Fault Gating, and (3) a Three-Rule Asymmetric Safety Guardrail---consolidating the auxiliary guardrail and adaptation thresholds from 34 scattered heuristic constants in preliminary prototypes down to 7 physically anchored auxiliary constants ($\epsilon_w = 0.02$, RLS trust factor $2.0$, lag lead gain $k_{\text{lead}} = 0.35$, saturation threshold $\rho_{\text{sat}} = 0.85$, active-load warm floor $\rho_{\text{act}} = 0.50$, and warm-pool minima $u_0 \ge -0.30, u_1 \ge -0.25$), separate from standard MPC weights, RLS/observer gains, fault-gate slopes, and PPO hyperparameters.
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=\textwidth]{figures/fig1_architecture.pdf}
+    \caption{Architecture of the proposed CRN-ResPPO framework. Offline substream-synchronized twin rollouts (top) compute differential rewards $r_B(k) - r_A(k)$ against Twin~A (Safe Economic RLS-MPC) under shared per-epoch substreams. Online deployment (bottom) couples Delay-Aligned Convex Economic RLS-MPC with an 18D residual PPO actor, an innovation-aware fault gate, a three-rule asymmetric safety guardrail ($\Pi_{\text{guard}}$), and a slew-rate filter.}
+    \label{fig:arch}
+\end{figure*}
+
+\subsection{Delay-Aligned Convex Economic RLS-MPC Backbone}
+In two-tier orchestration, regressing SLA directly on ingress offload $u_{k,2}$ suffers sign reversals depending on which tier is congested. Our backbone therefore regulates a three-dimensional output vector $\mathbf{y}_k = [e_{\text{sla},k},\; e_{\text{p95},k},\; e_{\text{imb},k}]^\top \in \mathbb{R}^3$:
+\begin{align}
+e_{\text{sla},k} &= \min\!\big(0,\; w_k - (w^* + \epsilon_w)\big), \\
+e_{\text{p95},k} &= \Big[\frac{L_{95,k} - L^*}{100}\Big]_+, \\
+e_{\text{imb},k} &= \rho_{\text{edge},k} - \rho_{\text{cloud},k},
+\end{align}
+using a single safety margin $\epsilon_w = 0.02$ above $w^* = 0.90$ and the exact physical SLA deadline $L^* = 145\text{ ms}$. Because $e_{\text{imb},k}$ increases monotonically with $u_{k,2}$, an abrupt edge failure immediately raises $\rho_{\text{edge},k} - \rho_{\text{cloud},k}$ and shifts ingress traffic toward healthy cloud replicas.
+
+Under monitoring pipeline lag $\delta_k = k - 1 - t_{\text{tel}} \ge 0$, telemetry bearing timestamp $t_{\text{tel}}$ is paired with the exact historical action $\mathbf{u}_{\text{al}} = \mathbf{u}_{t_{\text{tel}}}$ retrieved from an action ring buffer. Forming $\bm{\phi}_k = [\mathbf{u}_{\text{al}}^\top, 1]^\top$, forgetting-factor RLS ($\lambda_{\text{RLS}} = 0.92$, trace cap $\mathrm{tr}(\mathbf{P}_k) \le 25$) updates the local affine model $\mathbf{y} \approx \mathbf{\Theta}\bm{\phi} + \mathbf{d}$, followed by shrinkage ($0.85\,\mathbf{\Theta}_{k,1:4} + 0.15\,\mathbf{B}_{\text{nom}}$) and sign-preserving trust-region projection onto $[\tfrac{1}{2}\mathbf{B}_{\text{nom}}, 2\mathbf{B}_{\text{nom}}]$ (single trust factor $2.0$). Prior to the update, we record the two-dimensional primary prediction innovation:
+\begin{equation}\label{eq:innov}
+e_{\text{inn},k} = \big\|\big(\mathbf{y}_k - (\mathbf{\Theta}_{k-1}\bm{\phi}_k + \hat{\mathbf{d}}_{k-1})\big)_{1:2}\big\|_2.
+\end{equation}
+The offset-free disturbance observer updates $\mathbf{e}_{d,k} = \mathbf{y}_k - \mathbf{\Theta}_k\bm{\phi}_k$ and $\hat{\mathbf{d}}_k = \mathrm{clip}(\alpha_d\,\mathbf{e}_{d,k} + (1-\alpha_d)\hat{\mathbf{d}}_{k-1}, -1.2, 1.2)$ ($\alpha_d = 0.55$) \citep{pannocchia2003disturbance,maeder2009linear}. When $\delta_k > 0$, a symmetric one-sided predictive lead term extrapolates worsening trends across the blind lag window with a single gain $k_{\text{lead}} = 0.35$ \citep{normeyrico2008deadtime}:
+\begin{align}
+d_{\text{lead},k}^{(0)} &= \mathrm{clip}\!\big(k_{\text{lead}}\,\delta_k \min(0, \Delta e_{d,k}^{(0)}),\; -k_{\text{lead}},\; 0\big), \\
+d_{\text{lead},k}^{(1)} &= \mathrm{clip}\!\big(k_{\text{lead}}\,\delta_k \max(0, \Delta e_{d,k}^{(1)}),\; 0,\; k_{\text{lead}}\big),
+\end{align}
+entering $\mathbf{c}_{\text{eff},k} = \bm{\theta}_{k,5} + \hat{\mathbf{d}}_k + \mathbf{d}_{\text{lead},k}$ without mutating $\hat{\mathbf{d}}_k$.
+
+A central methodological question in residual RL is whether the analytical backbone already exploits known convex cost physics. Rather than using an artificially weak linear MPC, our backbone embeds the exact convex physical power cost Eq.~\eqref{eq:power} directly inside the horizon-$H$ Economic MPC objective \citep{rawlings2012economic,ellis2014tutorial}:
+\begin{multline}\label{eq:mpc_qp}
+\min_{\{\mathbf{u}_{k+j}\}_{j=0}^{H-1}} \sum_{j=0}^{H-1} \Big( 0.9^j\,\|\hat{\mathbf{y}}_{k+j}\|_{\mathbf{Q}}^2 + 0.9^j\,\omega_P\,P(\mathbf{u}_{k+j}; c_{\text{edge},k}) \\
++ \|\mathbf{u}_{k+j}\|_{\mathbf{R}_u}^2 + r_{\Delta u}\|\Delta\mathbf{u}_{k+j}\|_2^2 \Big),
+\end{multline}
+with $H=5$, $\mathbf{Q} = \mathrm{diag}(120, 34, 70)$, $\omega_P = 5.5$, $\mathbf{R}_u = \mathrm{diag}(0.05, 0.05, 0.08, 0.50)$, and $r_{\Delta u} = 0.45$. Because $f_{\text{edge}}(u_0)^3$ is strictly convex for $f_{\text{edge}} > 0$ and the cloud replica term enters via its continuous linear relaxation $0.14(6 + 4u_{k,1})$ prior to integer rounding at actuation, Eq.~\eqref{eq:mpc_qp} remains globally convex and is solved in $50$ vectorized projected gradient descent (PGD) iterations with exact analytic gradient $\partial P/\partial u_0 = c_{\text{edge},k}(0.9075 f_{\text{edge}}^2)$, $\partial P/\partial u_1 = 0.56$, and exact Lipschitz step size $\eta_k = [2(\lambda_{\max}(\mathbf{B}_k^\top \mathbf{Q}\mathbf{B}_k) + \max_i R_{u,ii} + 4r_{\Delta u}) + 1.60\,\omega_P c_{\text{edge},k}]^{-1}$. Capacity scale-down slew limits tighten smoothly with lag as $s_{\text{dn}} = \Delta u_{\max}/(1 + 0.5\,\delta_k)$ while upward recovery remains unthrottled.
+
+\subsection{Innovation-Gated Residual PPO and Asymmetric Guardrail}
+Even Convex Economic RLS-MPC relies on a local affine queueing model and cannot anticipate non-convex $G/G/c$ latency knees, empirical heavy-tailed Azure job bursts, or $1.0\text{ s}$ container cold-start transients. We therefore layer a compact two-layer $\tanh$ Gaussian MLP actor--critic ($32\times 32$ hidden units) trained with KL-regularized PPO \citep{schulman2017proximal} onto the Economic MPC command $\mathbf{u}_k^{\text{MPC}}$. Receiving an 18-dimensional state $\mathbf{s}_k$ concatenating 14 normalized telemetry features with $\mathbf{u}_k^{\text{MPC}}$, the residual output head is initialized near zero ($\mathcal{N}(0, 10^{-3})$) so initial behavior matches Safe Economic MPC exactly without zero-gradient lock.
+
+To ensure immediate fallback under sudden OOD infrastructure faults, the residual action $\mathbf{a}_k^{\text{res}} \in [-1,1]^4$ is scaled by an Innovation-Aware One-Sided Fault Gate:
+\begin{equation}\label{eq:gate}
+\beta_k = \beta_0 \exp\!\Big(-\kappa_1\,[w^* + \epsilon_w - w_k]_+^2 - \kappa_2\,e_{\text{inn},k}^2\Big),
+\end{equation}
+with $\beta_0 = 0.45$, $\kappa_1 = 65$, and $\kappa_2 = 12$. Unlike an exponential moving average gate, Eq.~\eqref{eq:gate} contracts exponentially on the first epoch of an SLA shortfall or RLS innovation spike.
+
+Complementing the fault gate, we apply a transparent, rule-based Asymmetric Safety Guardrail $\Pi_{\text{guard}}$ (distinct from formal continuous-time CBFs \citep{ames2019control,brunke2022safe}) comprising exactly three physically derived rules shared identically by Safe Economic MPC, Safe 4D RLS-MPC, Safe Smooth MPC, and CRN-ResPPO:
+\begin{enumerate}
+    \item \emph{SLA-breach and saturation protection:} whenever $w_k < w^*$, $L_{95,k} > L^*$, or $\rho_{\text{edge},k} > 0.85$, downward cuts to edge DVFS or cloud replicas are forbidden ($a_{k,0}^{\text{safe}}, a_{k,1}^{\text{safe}} \ge 0$; for standalone MPC under stale lag $\delta_k > 0$, capacity floors anchor at neutral $0.0$ rather than $\mathbf{u}_{k-1}$ to prevent lag-induced ratcheting).
+    \item \emph{Saturated-edge routing guard:} whenever $\rho_{\text{edge},k} > 0.85$, pushing additional load onto the saturated edge is forbidden ($a_{k,2}^{\text{safe}} \le 0$).
+    \item \emph{Active-load warm-pool floor:} whenever $\max(\rho_{\text{edge},k}, \rho_{\text{cloud},k}) > 0.50$, capacity retains a cold-start surge reserve ($u_{k,0} \ge -0.30$, $u_{k,1} \ge -0.25$), relaxing automatically during deep off-peak troughs.
+\end{enumerate}
+Crucially, because Safe Economic MPC itself applies $\Pi_{\text{guard}}$ prior to residual summation, setting $\mathbf{a}_k^{\text{res}} = \mathbf{0}$ or $\beta_k \to 0$ recovers Safe Economic MPC identically. The combined command $\mathbf{u}_k^{\text{cmd}} = \mathbf{u}_k^{\text{MPC}} + \beta_k \mathbf{a}_k^{\text{safe}}$ then passes through a hard slew-rate and box filter with an optional flash-crowd emergency DVFS scale-up override ($u_{k,0}$ up to $+1.0$ when $w_k < w^*$ or $L_{95,k} > L^*$), whose burst-versus-power trade-off is quantified in Section~\ref{sec:results}.
+
+\begin{proposition}[Bounded Perturbation and First-Epoch Exponential Fallback]\label{prop:safety}
+Because $\mathbf{a}_k^{\text{safe}} \in [-1,1]^4$ and $\beta_k \in (0, \beta_0]$ in Eq.~\eqref{eq:gate}, the pre-filter residual perturbation satisfies $\|\mathbf{u}_k^{\text{cmd}} - \mathbf{u}_k^{\text{MPC}}\|_\infty \le \beta_k \le \beta_0$ at every epoch $k$. On the first epoch of an abrupt fault yielding $\Delta w_k = [w^* + \epsilon_w - w_k]_+ > 0$ or innovation shock $e_{\text{inn},k} > 0$, $\beta_k$ contracts exponentially without smoothing lag toward the online-adapting Safe Economic RLS-MPC backbone while $\Pi_{\text{guard}}$ blocks capacity reductions along stressed actuators; once SLA and prediction error recover, $\beta_k$ smoothly reopens unless latched externally.
+\end{proposition}
+
+\subsection{Substream-Synchronized CRN Training and Equal-Budget Accounting}
+During offline training on Azure Days 1--7, each update executes paired twin rollouts from identical macro episodes: Twin~A runs deterministic Safe Economic RLS-MPC (yielding $r_k^A$), while Twin~B runs the coupled residual policy (yielding $r_k^B$). At each epoch $k$, both twins draw Poisson inter-arrivals, empirical Azure job durations, and routing uniforms from an identical hashed per-epoch RNG substream $\mathcal{S}(\text{seed}, k)$ \citep{lecuyer2002object}, and PPO optimizes the differential reward $\tilde{r}_k = r_k^B - r_k^A$ with KL early stopping ($\text{target KL} = 0.03$) and global gradient clipping ($0.5$).
+
+\begin{proposition}[Unbiased Differential Policy Gradient and CRN Break-Even]\label{prop:crn}
+Let $R^A = \sum_{k=0}^{T-1} r_k^A$ and $R^B(\bm{\theta}) = \sum_{k=0}^{T-1} r_k^B$ denote Twin~A and Twin~B returns sharing substreams $\{\mathcal{S}(\text{seed}, k)\}$. Because $R^A$ is independent of $\bm{\theta}$, $\nabla_{\bm{\theta}} \mathbb{E}[R^B(\bm{\theta}) - R^A] = \nabla_{\bm{\theta}} \mathbb{E}[R^B(\bm{\theta})]$. With $\sigma_A^2 = \mathrm{Var}(R^A)$, $\sigma_B^2 = \mathrm{Var}(R^B)$, and $\rho = \mathrm{Corr}(R^B, R^A)$,
+\begin{equation}\label{eq:vrf}
+\mathrm{VRF} = \frac{\sigma_B^2}{\mathrm{Var}(R^B - R^A)} = \frac{1}{1 + (\sigma_A/\sigma_B)^2 - 2\rho(\sigma_A/\sigma_B)},
+\end{equation}
+which yields net sample-efficiency gain per simulator call whenever $\mathrm{VRF} > 2$ (compensating the $2\times$ twin evaluation cost) \citep{glasserman1992crn}.
+\end{proposition}
+
+Table~\ref{tab:hyperparams} details all 14 benchmarked controller configurations with strict simulator-call accounting, and Algorithm~\ref{alg:crn_resppo} summarizes both offline CRN training and online deployment. CRN-ResPPO executes $50$ updates $\times 4$ stratified episodes $\times 50$ steps $\times 2$ twins $= 20,000$ total simulator calls ($10,000$ policy steps), matched directly against equal-simulator-budget Std-ResPPO (20k: $50\times 8\times 50$, identical Economic MPC backbone), equal-policy-step Std-ResPPO (10k: $50\times 4\times 50$), equal-budget 4-frame FS-PPO (20k), and fivefold-budget FS-PPO (100k).
+
+\begin{algorithm}[t]
+\caption{Offline Substream-CRN Training and Online Safe Execution of CRN-ResPPO}
+\label{alg:crn_resppo}
+\scriptsize
+\begin{algorithmic}[1]
+\State \textbf{Offline Training} ($N_{\text{upd}}=50$, $E=4$ stratified Days 1--7 episodes/update, $T=50$):
+\State Initialize $\bm{\theta}$ (head $\mathcal{N}(0, 10^{-3})$), best validation gain $V^* \leftarrow 0.0$.
+\For{$u = 1$ to $N_{\text{upd}}$}
+    \State Clear $\mathcal{D}$; sample $E$ Days 1--7 episodes (2 diurnal, 2 burst), seeds $\{s_e\}$.
+    \For{each episode $e \in \{1,\dots,E\}$}
+        \State \textbf{Twin A:} Run Safe Economic RLS-MPC under $\mathcal{S}(s_e, k)$ $\Rightarrow \{r_k^A\}_{k=0}^{T-1}$.
+        \State \textbf{Twin B:} Reset DES and Safe Economic MPC with identical $\mathcal{S}(s_e, k)$.
+        \For{$k = 0$ to $T-1$}
+            \State Solve Economic PGD-QP $\Rightarrow \mathbf{u}_k^{\text{MPC}}, e_{\text{inn},k}$; build 18D state $\mathbf{s}_k$.
+            \State Sample $\mathbf{a}_k^{\text{res}} \sim \pi_{\bm{\theta}}(\cdot|\mathbf{s}_k)$; apply gate $\beta_k$, $\Pi_{\text{guard}}$, slew filter $\Rightarrow \mathbf{u}_k$.
+            \State Step DES under $\mathcal{S}(s_e, k)$ $\Rightarrow r_k^B$; store $(\mathbf{s}_k, \mathbf{a}_k^{\text{res}}, r_k^B - r_k^A)$ in $\mathcal{D}$.
+        \EndFor
+    \EndFor
+    \State Compute GAE($\gamma, \lambda_{\text{GAE}}$) and run up to 4 PPO epochs (KL early stop $0.03$).
+    \State Every 5 updates, checkpoint $\bm{\theta}^*$ if fixed 12-ep Days 1--7 val gain $> V^*$.
+\EndFor
+\State \textbf{Online Deployment} (single plant, deterministic mean $\bm{\mu}_{\bm{\theta}^*}$, no twin):
+\For{each control epoch $k = 0, 1, \dots$}
+    \State Detect lag $\delta_k = k - 1 - t_{\text{tel}}$; align $\mathbf{u}_{t_{\text{tel}}}$; update RLS, $\hat{\mathbf{d}}_k$, $\mathbf{d}_{\text{lead},k}$.
+    \State Solve Convex Economic PGD-QP $\Rightarrow \mathbf{u}_k^{\text{MPC}}$; apply $\beta_k$, $\Pi_{\text{guard}}$, slew filter $\Rightarrow \mathbf{u}_k$.
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
+\begin{table*}[t]
+\centering
+\caption{Benchmarked controller families (14 controllers) and strict simulator-call budget accounting ($T_{\text{train}}=50$ epochs/episode; all RL policies share 8 seeds $\{101,\dots,808\}$).}
+\label{tab:hyperparams}
+\scriptsize
+\setlength{\tabcolsep}{2.6pt}
+\begin{tabular}{@{}llllll@{}}
+\toprule
+Controller & Architecture / Family & Upd.$\times$Eps & Pol. Steps & Total Sim Calls & Key Control / Safety Mechanisms \\
+\midrule
+Static & Fixed baseline ($\mathbf{u}=\mathbf{0}$) & --- & 0 & 0 & $f_{\text{edge}}=1.05\text{ GHz}, C=6, p_{\text{edge}}=0.50$ \\
+Threshold HPA & Industrial deadband rules & --- & 0 & 0 & SLA $<0.88$ or P95 $>145\text{ ms}$ triggers \\
+PID & Tuned multi-loop PID & --- & 0 & 0 & Clamped integral SLA + util. loop \\
+Smooth MPC & 3D Delay-Aligned RLS-MPC & --- & 0 & 0 & Linear tracking QP, lag-aligned RLS \\
+Safe Smooth MPC & 3D Smooth MPC + $\Pi_{\text{guard}}$ & --- & 0 & 0 & Adds identical 3-rule guardrail \\
+4D RLS-MPC & 4D Linear Multi-Obj. MPC & --- & 0 & 0 & Adds linear power channel ($y_4$) \\
+Safe 4D RLS-MPC & 4D RLS-MPC + $\Pi_{\text{guard}}$ & --- & 0 & 0 & Fair guardrail-matched 4D linear MPC \\
+Economic MPC & Convex Economic RLS-MPC & --- & 0 & 0 & Exact cubic $P_k(u_0, u_1)$ in PGD-QP \\
+Safe Economic MPC & Economic MPC + $\Pi_{\text{guard}}$ & --- & 0 & 0 & Fair guardrail-matched Twin~A backbone \\
+FS-PPO (20k) & 4-frame MLP ($56\text{-}64\text{-}64\text{-}4$) & $100\times 4$ & 20,000 & 20,000 (1.0$\times$) & End-to-end PPO, equal sim budget \\
+FS-PPO (100k) & 4-frame MLP ($56\text{-}64\text{-}64\text{-}4$) & $125\times 16$ & 100,000 & 100,000 (5.0$\times$) & End-to-end PPO, fivefold budget \\
+Std-ResPPO (10k) & Safe Econ. MPC + MLP ($18\text{-}32\text{-}32\text{-}4$) & $50\times 4$ & 10,000 & 10,000 (0.5$\times$) & Raw reward $r_k^B$, equal policy steps \\
+Std-ResPPO (20k) & Safe Econ. MPC + MLP ($18\text{-}32\text{-}32\text{-}4$) & $50\times 8$ & 20,000 & 20,000 (1.0$\times$) & Raw reward $r_k^B$, exact equal sim calls \\
+CRN-ResPPO (20k) & Safe Econ. MPC + MLP (Proposed) & $50\times 4\times 2$ & 10,000 & 20,000 (1.0$\times$) & Substream CRN ($r_k^B{-}r_k^A$), Gate+$\Pi_{\text{guard}}$ \\
+\bottomrule
+\end{tabular}
+\vspace{2pt}
+\begin{minipage}{\textwidth}\scriptsize
+Shared PPO hyperparameters: $\gamma=0.95$, $\lambda_{\text{GAE}}=0.92$, clip $\epsilon=0.20$, PPO epochs $4$ (residual, initial $\log\sigma=-1.10$) / $6$ (FS-PPO), linear LR decay from $1.0\times 10^{-3}$ (residual) / $2.2\times 10^{-3}$ (FS-PPO), KL early stopping $0.03$, grad-norm clip $0.5$ (residual) / $1.5$ (FS-PPO), checkpointed on a fixed 12-episode Azure Days 1--7 validation batch.
+\end{minipage}
+\end{table*}
+
+% ============================================================================
+% 5. EXPERIMENTAL RESULTS & VERIFICATION
+% ============================================================================
+\section{Experimental Results and Verification}\label{sec:results}
+
+Every learning controller is trained across $8$ independent seeds ($101$--$808$) and evaluated across $20$ held-out stochastic seeds on all six scenarios (S1--S5 plus S4b), with zero single-seed cherry-picking anywhere in tables or figures. Following multi-seed experimental guidelines \citep{law2017tutorial}, we separate evaluation-seed dispersion ($\text{SD}_{\text{ev}}$ across 20 test seeds) from training-seed dispersion ($\text{SD}_{\text{tr}}$ across 8 RL runs) and report the single worst training seed. Because inference over evaluation seeds and inference over training seeds answer distinct questions, we report both statistical units: (A) two-sided paired Wilcoxon signed-rank tests with Holm--Bonferroni family-wise correction ($p_{\text{Holm}}$ across 13 baselines) and Cohen's $d_z$ over the 20 paired evaluation seeds, and (B) $n=8$ training-seed tests (two-sided Mann--Whitney U plus Brown--Forsythe variance-equality tests $p_{\text{BF}}$ against RL baselines, and one-sample Wilcoxon tests against deterministic controllers).
+
+\subsection{All-6 Scenario Equal-Budget Multi-Seed Benchmark}
+Table~\ref{tab:main_benchmark} and Fig.~\ref{fig:bench_pareto}a report returns across the primary All-6 aggregate (S1--S5 plus S4b), along with Lag-Free (S1, S2, S3, S5) and Lagged (S4, S4b) subtotals. CRN-ResPPO (20k) achieves the highest aggregate All-6 return at $-244.0$ ($\text{SD}_{\text{ev}} = 4.1$, $\text{SD}_{\text{tr}} = 5.5$, worst training seed $-253.8$) and leads the Lag-Free subtotal ($-224.9$) as well as every analytical and equal-budget residual baseline on the Lagged subtotal ($-282.2$). Rather than ranking first in every individual regime, its aggregate advantage stems from cross-regime consistency that avoids the catastrophic failure modes of specialized baselines (e.g., HPA on S5 and FS-PPO on S3).
+
+\begin{table*}[t]
+\centering
+\caption{Multi-seed total return across all six held-out scenarios (8 training seeds $\times$ 20 evaluation seeds; higher is better; bold denotes column best). Primary aggregate includes S4b Lag-2; Lag-Free (S1, S2, S3, S5) and Lagged (S4, S4b) subtotals are reported alongside.}
+\label{tab:main_benchmark}
+\scriptsize
+\setlength{\tabcolsep}{2.2pt}
+\begin{tabular}{@{}lrrrrrrrrrrrrr@{}}
+\toprule
+Method & Sim Calls & All-6 & $\text{SD}_{\text{ev}}$ & $\text{SD}_{\text{tr}}$ & Worst & Lag-Free & Lagged & S1 Diur. & S2 Flash & S3 Outage & S4 Lag-1 & S4b Lag-2 & S5 NASA \\
+\midrule
+Static & 0 & $-528.2$ & $17.6$ & --- & $-528.2$ & $-557.5$ & $-469.7$ & $-181.1$ & $-767.1$ & $-1090.5$ & $-469.3$ & $-470.1$ & $\mathbf{-191.2}$ \\
+Threshold HPA & 0 & $-501.1$ & $84.0$ & --- & $-501.1$ & $-558.2$ & $-386.9$ & $\mathbf{-147.2}$ & $-323.2$ & $-292.6$ & $-369.5$ & $-404.3$ & $-1469.9$ \\
+PID & 0 & $-346.7$ & $9.1$ & --- & $-346.7$ & $-299.6$ & $-441.1$ & $-248.5$ & $-241.1$ & $-286.6$ & $-418.9$ & $-463.3$ & $-422.1$ \\
+Smooth MPC & 0 & $-272.5$ & $5.9$ & --- & $-272.5$ & $-260.3$ & $-296.8$ & $-182.2$ & $-332.0$ & $-288.5$ & $-290.8$ & $-302.9$ & $-238.6$ \\
+Safe Smooth MPC & 0 & $-273.6$ & $6.8$ & --- & $-273.6$ & $-259.5$ & $-301.9$ & $-182.2$ & $-334.4$ & $-282.2$ & $-297.6$ & $-306.3$ & $-239.0$ \\
+4D RLS-MPC & 0 & $-256.8$ & $8.1$ & --- & $-256.8$ & $-237.9$ & $-294.7$ & $-154.6$ & $-307.2$ & $-269.4$ & $-271.3$ & $-318.1$ & $-220.4$ \\
+Safe 4D RLS-MPC & 0 & $-255.7$ & $8.2$ & --- & $-255.7$ & $-238.1$ & $-290.9$ & $-154.8$ & $-308.7$ & $-266.4$ & $-273.1$ & $-308.7$ & $-222.6$ \\
+Economic MPC & 0 & $-268.8$ & $8.2$ & --- & $-268.8$ & $-256.8$ & $-293.0$ & $-175.1$ & $-262.7$ & $-289.1$ & $-290.4$ & $-295.5$ & $-300.2$ \\
+Safe Economic MPC & 0 & $-248.2$ & $5.7$ & --- & $-248.2$ & $-227.6$ & $-289.5$ & $-175.6$ & $-247.5$ & $\mathbf{-241.8}$ & $-277.6$ & $-301.5$ & $-245.4$ \\
+\midrule
+FS-PPO (20k) & 20k (1$\times$) & $-294.9$ & $\mathbf{1.4}$ & $28.1$ & $-333.2$ & $-306.0$ & $-272.5$ & $-207.2$ & $-259.7$ & $-514.1$ & $-270.3$ & $-274.8$ & $-243.2$ \\
+FS-PPO (100k) & 100k (5$\times$) & $-275.2$ & $2.2$ & $15.3$ & $-304.1$ & $-288.3$ & $\mathbf{-249.2}$ & $-175.4$ & $\mathbf{-228.7}$ & $-517.8$ & $\mathbf{-246.4}$ & $\mathbf{-251.9}$ & $-231.1$ \\
+Std-ResPPO (10k) & 10k (0.5$\times$) & $-249.8$ & $4.3$ & $6.2$ & $-258.2$ & $-227.6$ & $-294.1$ & $-158.8$ & $-241.2$ & $-258.2$ & $-279.2$ & $-309.1$ & $-252.2$ \\
+Std-ResPPO (20k) & 20k (1$\times$) & $-244.8$ & $4.3$ & $5.6$ & $-255.6$ & $-225.5$ & $-283.5$ & $-166.4$ & $-241.9$ & $-250.4$ & $-273.0$ & $-294.1$ & $-243.1$ \\
+\textbf{CRN-ResPPO (20k)} & \textbf{20k (1$\times$)} & $\mathbf{-244.0}$ & $4.1$ & $\mathbf{5.5}$ & $\mathbf{-253.8}$ & $\mathbf{-224.9}$ & $-282.2$ & $-162.5$ & $-240.7$ & $-252.6$ & $-269.5$ & $-294.9$ & $-244.0$ \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+Comparing the deterministic and learning control families in Table~\ref{tab:main_benchmark} highlights four operational trade-offs:
+\begin{itemize}
+    \item \emph{Surpassing Economic, Safe Economic, and Safe 4D MPC.} Embedding the exact cubic power law in Economic MPC improves S2 flash-crowd return by $+69.3$ over Smooth MPC ($-262.7$ vs.\ $-332.0$), and adding $\Pi_{\text{guard}}$ lifts Safe Economic MPC to $-248.2$ overall ($+24.3$ over Smooth MPC). By contrast, adding $\Pi_{\text{guard}}$ to Smooth MPC slightly lowers aggregate return ($-273.6$ vs.\ $-272.5$) because Smooth MPC already maintains $96.5\%$ SLA, so the guardrail adds negligible SLA protection while preventing scale-down under stale lag ($-1.56$ extra energy cost). Layering CRN-ResPPO atop Safe Economic MPC extracts a $+4.20$ gain across All-6 ($p_{\text{Holm}} = 4.65\times 10^{-3}$, $d_z = 0.70$, winning 7 of 8 training seeds, $p_{\text{tr}} = 0.078$), driven by $+13.1$ on S1, $+6.8$ on S2, $+8.1$ on S4, $+6.6$ on S4b, and $+1.4$ on S5. Relative to guardrail-matched Safe 4D RLS-MPC ($-255.7$), 4D RLS-MPC ($-256.8$), Economic MPC ($-268.8$), and Smooth MPC ($-272.5$), CRN-ResPPO gains $+11.70$, $+12.81$, $+24.82$, and $+28.46$ (all $p_{\text{Holm}} = 2.48\times 10^{-5}$, winning all 8/8 training seeds, $p_{\text{tr}} = 7.81\times 10^{-3}$).
+    \item \emph{Out-of-distribution resilience versus fivefold-budget FS-PPO.} Although fivefold-budget FS-PPO (100k) excels on stationary Lag-1 and Lag-2 tests ($-246.4$ and $-251.9$) via its four-frame history stack, it collapses to $-517.8$ ($73.4\%$ mean SLA, $\text{SD}_{\text{tr}} = 85.0$) when 75\% of edge cores fail in S3 (Fig.~\ref{fig:dynamics}b). In CRN-ResPPO, the innovation gate drops $\beta_k$ toward zero on epoch $k=21$---one step after the outage---restoring SLA above $93\%$ and outperforming FS-PPO (100k) by $+265.2$ on S3 and by $+31.21$ across All-6 ($p_{\text{Holm}} = 2.48\times 10^{-5}$, $d_z = 9.48$; 8-seed Mann--Whitney $p_{\text{MWU}} = 1.55\times 10^{-4}$). The remaining $-10.8$ gap on S3 relative to Safe Economic MPC ($-252.6$ vs.\ $-241.8$) arises because $\beta_k$ reopens to $0.35$--$0.45$ after $k\ge 30$ once SLA recovers above $90\%$ (Fig.~\ref{fig:dynamics}b), re-enabling residual perturbations during the ongoing outage; adding an explicit fault-duration hysteresis latch is a straightforward deployment refinement.
+    \item \emph{Backbone-driven variance stability versus CRN's specific role.} Relative to FS-PPO (100k), the residual MPC architecture cuts inter-seed training variance $7.87\times$ ($\text{SD}_{\text{tr}} = 5.47$ vs.\ $15.35$, Brown--Forsythe $p_{\text{BF}} = 0.026$). Notably, Std-ResPPO (20k) already achieves $\text{SD}_{\text{tr}} = 5.55$ ($p_{\text{BF}} = 0.712$ vs.\ CRN-ResPPO), demonstrating that the primary driver of multi-seed stability is the Safe Economic MPC backbone and residual formulation rather than CRN alone. CRN's own contribution appears clearly at equal policy steps ($10\text{k}$: $+5.75$ over Std-ResPPO 10k, $p_{\text{Holm}} = 2.48\times 10^{-5}$, $d_z = 2.02$) and during early training updates ($1$--$20$, Fig.~\ref{fig:traces_train}b), where high trajectory correlation yields mean-of-ratios $\mathrm{VRF} = 9.39\times$--$10.69\times$ ($>2\times$ break-even). Once Std-ResPPO receives doubled policy steps ($20\text{k}$) to equalize simulator calls atop the strong convex backbone, final All-6 performance converges to statistical parity ($-244.0$ vs.\ $-244.8$, $p_{\text{Holm}} = 0.143$, $p_{\text{MWU}} = 0.574$), consistent with Proposition~\ref{prop:crn} once backbone tracking absorbs most residual headroom.
+    \item \emph{Cross-domain transfer to NASA 10s (S5).} On the unseen $8.65\times$ NASA KSC 1995 burst trace, linear/static baselines with generous baseline capacity score higher individually---Static ($-191.2$, whose fixed $C=6$ happens to match NASA's mean load while collapsing on S2 at $-767.1$ and S3 at $-1090.5$), 4D RLS-MPC ($-220.4$), Safe 4D RLS-MPC ($-222.6$), FS-PPO (100k) ($-231.1$, though with wide $\text{SD}_{\text{tr}} = 35.3$), Smooth MPC ($-238.6$), and Safe Smooth MPC ($-239.0$). Meanwhile, Threshold HPA ($-1469.9$), PID ($-422.1$), and unguarded Economic MPC ($-300.2$) degrade sharply, whereas CRN-ResPPO ($-244.0$, $97.1\%$ SLA, $\text{SD}_{\text{tr}} = 12.1$) stays just ahead of its Safe Economic MPC backbone ($-245.4$).
+\end{itemize}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=\textwidth]{figures/fig3_closed_loop_dynamics.pdf}
+    \caption{Closed-loop DES trajectories (10-seed ensemble mean, median training seed per RL family) on (a) S2 Azure Day 9 real $5.60\times$ flash crowd and (b) S3 out-of-distribution 75\% edge outage. In S3, edge power drops physically at $k=20$ ($c_{\text{edge}}=0.25$), and the innovation gate $\beta_k$ (crimson, right axis) contracts in one epoch ($k=21$) before reopening to $0.35$--$0.45$ after $k\ge 30$ as SLA recovers above $93\%$; FS-PPO (100k)'s plotted median seed collapses near $60\%$ SLA (8-seed mean $73.4\%$, $\text{SD}_{\text{tr}} = 85.0$).}
+    \label{fig:dynamics}
+\end{figure*}
+
+\subsection{Physical Operational KPIs, Actuator Churn, and Dual-Unit Statistics}
+Table~\ref{tab:kpi_wilcoxon} and Fig.~\ref{fig:bench_pareto}b report All-6 physical KPIs alongside both evaluation-seed and training-seed significance tests. CRN-ResPPO (20k) occupies the upper-left knee of the Power--SLA frontier: relative to Smooth MPC, it cuts normalized cluster power by $21.4\%$ ($1.705$ vs.\ $2.170$) while sustaining $95.2\%$ SLA compliance and $129.7\text{ ms}$ P95 latency (well below the $145\text{ ms}$ deadline). Relative to Safe 4D RLS-MPC ($1.765$ power, $95.0\%$ SLA, $129.7\text{ ms}$ P95), CRN-ResPPO lowers power by $3.4\%$ and improves All-6 return by $+11.70$ at higher actuator activity ($28.7\%$ vs.\ $20.5\%$ RepCh). Relative to Safe Economic MPC, CRN-ResPPO simultaneously lowers cluster power ($1.705$ vs.\ $1.731$), lowers integer cloud container replica churn (RepCh: $28.7\%$ vs.\ $31.6\%$), and lowers microsecond edge DVFS switching (DVFS: $26.3\%$ vs.\ $28.4\%$) at identical $95.2\%$ SLA and $129.7\text{ ms}$ P95 latency. Notably, Safe Economic MPC's elevated composite Thrash ($46.5\%$ vs.\ $35.7\%$ for unguarded Economic MPC) stems from microsecond edge DVFS cycling ($28.4\%$ vs.\ $17.4\%$) as the cubic-power QP pulls $f_{\text{edge}}$ downward between bursts and rebounds against the warm-pool/SLA guardrail floor, even though $\Pi_{\text{guard}}$ actually reduces integer cloud container churn ($36.6\% \to 31.6\%$). Relative to fivefold-budget FS-PPO (100k), CRN-ResPPO delivers $+2.1$ percentage points higher SLA ($95.2\%$ vs.\ $93.1\%$), $6.1\%$ lower power ($1.705$ vs.\ $1.815$), $3.0\text{ ms}$ faster P95 latency, and $7.87\times$ smaller training-seed variance, with moderately higher integer container churn ($28.7\%$ vs.\ $25.6\%$) concentrated in proactive burst anticipation.
+
+\begin{table*}[t]
+\centering
+\caption{All-6 physical operational KPIs (including integer cloud Replica Churn and edge DVFS Switch rates) and dual-unit statistical tests (CRN-ResPPO minus baseline): 20-evaluation-seed Holm--Bonferroni Wilcoxon across 13 baselines ($p_{\text{Holm}}, d_z$) and 8-training-seed location ($p_{\text{tr}}$: Mann--Whitney U vs.\ RL / 1-sample Wilcoxon vs.\ deterministic) and Brown--Forsythe variance ($p_{\text{BF}}$) tests.}
+\label{tab:kpi_wilcoxon}
+\scriptsize
+\setlength{\tabcolsep}{2.6pt}
+\begin{tabular}{@{}lrrrrrrrrrrr@{}}
+\toprule
+Method & SLA (\%) & P95 (ms) & Power & RepCh (\%) & DVFS (\%) & Thrash (\%) & $\Delta R_{\text{All6}}$ & $p_{\text{Holm}}$ (20 ev) & $d_z$ & $p_{\text{tr}}$ ($n=8$) & $p_{\text{BF}}$ (Var) \\
+\midrule
+Static & $81.5$ & $147.7$ & $1.576$ & $0.0$ & $0.0$ & $0.0$ & $+284.20$ & $2.5\times 10^{-5}$ & $+16.12$ & $7.8\times 10^{-3}$ & --- \\
+Threshold HPA & $93.1$ & $143.5$ & $1.968$ & $22.1$ & $10.9$ & $11.6$ & $+257.08$ & $2.5\times 10^{-5}$ & $+3.02$ & $7.8\times 10^{-3}$ & --- \\
+PID & $91.9$ & $138.5$ & $2.098$ & $48.3$ & $22.5$ & $30.2$ & $+102.72$ & $2.5\times 10^{-5}$ & $+10.61$ & $7.8\times 10^{-3}$ & --- \\
+Smooth MPC & $96.5$ & $126.3$ & $2.170$ & $16.1$ & $5.2$ & $13.4$ & $+28.46$ & $2.5\times 10^{-5}$ & $+4.47$ & $7.8\times 10^{-3}$ & --- \\
+Safe Smooth MPC & $\mathbf{96.6}$ & $\mathbf{125.9}$ & $2.184$ & $13.9$ & $4.5$ & $13.0$ & $+29.61$ & $2.5\times 10^{-5}$ & $+4.78$ & $7.8\times 10^{-3}$ & --- \\
+4D RLS-MPC & $94.7$ & $130.7$ & $1.724$ & $21.4$ & $10.1$ & $19.8$ & $+12.81$ & $2.5\times 10^{-5}$ & $+1.55$ & $7.8\times 10^{-3}$ & --- \\
+Safe 4D RLS-MPC & $95.0$ & $129.7$ & $1.765$ & $20.5$ & $9.0$ & $20.7$ & $+11.70$ & $2.5\times 10^{-5}$ & $+1.62$ & $7.8\times 10^{-3}$ & --- \\
+Economic MPC & $92.2$ & $140.1$ & $\mathbf{1.538}$ & $36.6$ & $17.4$ & $35.7$ & $+24.82$ & $2.5\times 10^{-5}$ & $+2.99$ & $7.8\times 10^{-3}$ & --- \\
+Safe Economic MPC & $95.2$ & $129.8$ & $1.731$ & $31.6$ & $28.4$ & $46.5$ & $+4.20$ & $4.7\times 10^{-3}$ & $+0.70$ & $7.8\times 10^{-2}$ & --- \\
+FS-PPO (20k) & $93.3$ & $131.4$ & $2.049$ & $15.3$ & $12.7$ & $19.2$ & $+50.84$ & $2.5\times 10^{-5}$ & $+13.59$ & $3.1\times 10^{-4}$ & $0.012$ \\
+FS-PPO (100k) & $93.1$ & $132.7$ & $1.815$ & $25.6$ & $10.0$ & $19.4$ & $+31.21$ & $2.5\times 10^{-5}$ & $+9.48$ & $1.6\times 10^{-4}$ & $0.026$ \\
+Std-ResPPO (10k) & $94.8$ & $130.7$ & $1.684$ & $31.0$ & $24.4$ & $42.3$ & $+5.75$ & $2.5\times 10^{-5}$ & $+2.02$ & $1.0\times 10^{-1}$ & $0.418$ \\
+Std-ResPPO (20k) & $95.2$ & $129.9$ & $1.713$ & $29.2$ & $26.4$ & $44.0$ & $+0.80$ & $1.4\times 10^{-1}$ & $+0.27$ & $5.7\times 10^{-1}$ & $0.712$ \\
+\textbf{CRN-ResPPO (20k)} & $95.2$ & $129.7$ & $1.705$ & $28.7$ & $26.3$ & $44.5$ & --- & --- & --- & --- & --- \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=\textwidth]{figures/fig4_benchmark_and_pareto.pdf}
+    \caption{(a) Per-scenario return across all six held-out regimes (8 training $\times$ 20 evaluation seeds, error bars $\pm 1\;\text{SD}_{\text{ev}}$). (b) All-6 physical efficiency frontier: CRN-ResPPO (20k) sits on the upper-left Pareto knee ($1.705$ power, $95.2\%$ SLA, $130\text{ ms}$ P95), reducing power by $21.4\%$ vs.\ Smooth MPC and outperforming Safe 4D MPC, Safe Economic MPC, and fivefold-budget FS-PPO (100k).}
+    \label{fig:bench_pareto}
+\end{figure*}
+
+\subsection{Five-Component Isolated Ablations and Three-Way CRN Audit}
+To isolate every safety and identification mechanism cleanly without conflating modules, Table~\ref{tab:ablations} and Fig.~\ref{fig:abl_crn}a disable each of the five architectural components one at a time on the exact same eight trained CRN-ResPPO policies:
+\begin{enumerate}
+    \item \emph{w/o Asymmetric Safety Guardrail ($\Pi_{\text{guard}}$):} Removing the three-rule guardrail causes the largest collapse: All-6 return drops by $-30.2$ ($p = 1.9\times 10^{-6}$), SLA falls from $95.2\%$ to $91.7\%$, P95 degrades from $129.7\text{ ms}$ to $142.1\text{ ms}$, container churn jumps from $28.7\%$ to $38.3\%$, and S3 outage drops $-35.8$ points ($-252.6 \to -288.4$).
+    \item \emph{w/o Delay-Aligned RLS:} Disabling timestamp alignment and lead compensation leaves lag-free regimes unchanged by construction while degrading S4 Lag-1 by $-15.8$ points ($-269.5 \to -285.3$), S4b Lag-2 by $-14.7$ points ($-294.9 \to -309.6$), and All-6 by $-5.1$ ($p = 3.6\times 10^{-5}$).
+    \item \emph{w/o Innovation Gate (slow EMA gate):} Replacing Eq.~\eqref{eq:gate} with a legacy slow EMA gate degrades S3 outage by $-15.0$ points ($-252.6 \to -267.6$), more than doubles S3 inter-seed spread ($\text{SD}_{\text{tr}}$ from $8.4$ to $18.3$), and drops All-6 by $-2.3$ ($p = 3.2\times 10^{-3}$).
+    \item \emph{w/o Hard Slew Filter:} Removing post-summation slew projection degrades S2 flash crowd by $-7.2$ points ($-240.7 \to -247.9$) and All-6 by $-2.2$ ($p = 1.7\times 10^{-4}$).
+    \item \emph{w/o Emergency DVFS Boost (optional flash-crowd toggle):} We retain Emergency DVFS Boost in our default configuration to preserve strict train/test consistency because policies were trained with it active; disabling it at evaluation reveals a clear trade-off: S2 flash-crowd return drops by $-7.0$ points ($-240.7 \to -247.7$), confirming its burst-protection role, whereas S3 outage return improves by $+11.2$ ($-252.6 \to -241.5$) by avoiding cubic-power overshoots, improving All-6 slightly to $-242.3$ alongside lower power ($1.680$) and container churn ($27.6\%$). Thus, once Economic MPC and $\Pi_{\text{guard}}$ are active, Emergency DVFS Boost acts as an optional S2 surge-protection toggle.
+\end{enumerate}
+
+\begin{table*}[t]
+\centering
+\caption{Five-component isolated causal ablation of the eight trained CRN-ResPPO (20k) policies across 20 held-out evaluation seeds (bold denotes column best).}
+\label{tab:ablations}
+\scriptsize
+\setlength{\tabcolsep}{3.6pt}
+\begin{tabular}{@{}lrrrrrrrrrr@{}}
+\toprule
+Variant & All-6 & $\text{SD}_{\text{tr}}$ & S2 Flash & S3 Outage & S4 Lag-1 & S4b Lag-2 & SLA (\%) & P95 (ms) & Power & RepCh (\%) \\
+\midrule
+\textbf{Full CRN-ResPPO (20k)} & $-244.0$ & $5.5$ & $-240.7$ & $-252.6$ & $-269.5$ & $-294.9$ & $\mathbf{95.2}$ & $129.7$ & $1.705$ & $28.7$ \\
+w/o Innovation Gate (EMA) & $-246.3$ & $7.2$ & $\mathbf{-239.1}$ & $-267.6$ & $\mathbf{-266.7}$ & $-295.2$ & $95.1$ & $130.5$ & $1.710$ & $28.3$ \\
+w/o Asym. Guardrail ($\Pi_{\text{guard}}$) & $-274.2$ & $8.2$ & $-260.3$ & $-288.4$ & $-291.8$ & $-308.9$ & $91.7$ & $142.1$ & $\mathbf{1.534}$ & $38.3$ \\
+w/o Emergency DVFS Boost & $\mathbf{-242.3}$ & $6.2$ & $-247.7$ & $\mathbf{-241.5}$ & $-268.6$ & $\mathbf{-292.7}$ & $95.1$ & $\mathbf{129.4}$ & $1.680$ & $27.6$ \\
+w/o Delay-Aligned RLS & $-249.1$ & $\mathbf{5.2}$ & $-240.7$ & $-252.6$ & $-285.3$ & $-309.6$ & $95.1$ & $130.2$ & $1.764$ & $\mathbf{26.3}$ \\
+w/o Hard Slew Filter & $-246.3$ & $5.7$ & $-247.9$ & $-254.0$ & $-269.9$ & $-295.0$ & $\mathbf{95.2}$ & $129.6$ & $1.715$ & $28.4$ \\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+Table~\ref{tab:cross_crn} (right) and Fig.~\ref{fig:abl_crn}b present both the controlled three-way CRN synchronization audit ($N=200$ paired Azure Days 1--7 trials comparing the converged median CRN-ResPPO policy against Safe Economic MPC using identical Twin~B realizations) and the complete 10-update online training VRF trajectory across all eight seeds. In the post-convergence audit, all three modes yield the same unbiased mean gain ($+8.78$ to $+9.69$) and match Eq.~\eqref{eq:vrf} to two decimal places: Independent Random Numbers (IRN) inflate differential variance to $8,078.7$ ($\rho = +0.092$, $\mathrm{VRF} = 0.60\times$), macro Scenario-CRN cuts variance $11.3\times$ to $717.6$ ($\rho = +0.924$, $\mathrm{VRF} = 6.73\times$), and Substream-Sync CRN yields $\mathrm{Var}(\Delta R) = 1,440.5$ ($\rho = +0.850$, $\mathrm{VRF} = 3.35\times$, a $5.6\times$ cut vs.\ IRN). Tracking the 10-update bins during online training reveals why macro versus micro pairing behaves differently across learning phases: during early updates ($u_{1\text{--}10}$ and $u_{11\text{--}20}$), Twin~A and Twin~B share nearly identical server queues and achieve mean-of-ratios $\mathrm{VRF} = 9.39\times$--$10.69\times$ (ratio-of-means $\overline{\mathrm{Var}(R^B)}/\overline{\mathrm{Var}(\Delta R)} = 6.52\times$--$9.05\times$, $\rho = 0.938$--$0.956$); as the policy diverges in updates $u_{31\text{--}50}$, synchronized heavy-tailed Azure stragglers cross integer-replica and shedding thresholds asymmetrically, moderating VRF to $6.65\times$--$6.90\times$ (ratio-of-means $4.83\times$--$5.23\times$). Pooling all $200$ episodes across $u_{1\text{--}50}$ gives mean-of-ratios $6.77\times$ and ratio-of-means $6.06\times$ (below the per-bin means due to Jensen's inequality and non-stationary drift in $\mathbb{E}[\Delta R]$ across updates), illustrating Glasserman and Yao's monotonicity boundary in discrete-event queueing networks \citep{glasserman1992crn}.
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=\textwidth]{figures/fig5_ablation_and_crn.pdf}
+    \caption{(a) Five-component isolated causal ablation across S2 Flash, S3 Outage, S4b Lag-2, and All-6 mean, separating guardrail, innovation gate, delay alignment, slew filter, and emergency DVFS effects. (b) Controlled three-way CRN audit ($N=200$ converged trials): both Scenario-CRN ($6.73\times$) and Substream-Sync CRN ($3.35\times$) cut variance sharply below IRN ($0.60\times$).}
+    \label{fig:abl_crn}
+\end{figure*}
+
+\subsection{Independent SimPy Cross-Engine Validation and Cold-Start Sensitivity}\label{sec:simpy}
+To test whether observed rankings survive an independent simulation engine, altered queueing discipline, multi-stage microservice topology, stochastic container boot times, and unscaled 1:1 real-time traffic \citep{peng2027identifying,fachada2017model}, we implemented a separate \texttt{SimPy~4.1.2} environment combining: (i) Processor Sharing (PS) scheduling instead of FIFO, (ii) a two-stage serial microservice pipeline (Edge Gateway $\to$ Compute/DB), (iii) stochastic log-normal container cold starts ($\mu=1.0\text{ s}, \sigma=0.35\text{ s}$), and (iv) unseen ClarkNet 1995 HTTP traces at exact 2-second (1:1 real-time, C1) and 10-second outage (C2) resolutions. All 8-seed policies are transferred strictly zero-shot (zero retraining) across 15 evaluation seeds.
+
+As summarized in Table~\ref{tab:cross_crn} (left), three controllers form a statistically tied top tier on \texttt{SimPy}: Safe 4D RLS-MPC ($-203.6$, leading C2 outage at $-246.6$ with $90.8\%$ SLA at $1.609$ C1 power), equal-budget Std-ResPPO (20k) ($-203.6$, $\text{SD}_{\text{tr}} = 13.3$), and CRN-ResPPO (20k) ($-205.3$, $\text{SD}_{\text{tr}} = 14.3$, achieving lowest C1 power $1.453$ at $96.4\%$ SLA and $90.3\%$ C2 SLA; paired Wilcoxon $p = 0.934$ vs.\ Safe 4D RLS-MPC and $p = 0.330$ vs.\ Std-ResPPO 20k). CRN-ResPPO edges Safe Economic MPC ($-211.4$, $+6.1$, $p = 0.135$) and Smooth MPC ($-212.3$, $+7.0$, $p = 0.229$) non-significantly while significantly outperforming PID ($-292.5$), fivefold-budget FS-PPO (100k) ($-346.2$, $+140.8$, $53.5\times$ lower inter-seed variance than FS-PPO's $\text{SD}_{\text{tr}} = 104.7$), unguarded Economic MPC ($-405.6$), FS-PPO (20k) ($-407.8$), and Threshold HPA ($-1383.3$, all $p = 6.1\times 10^{-5}$). Thus, zero-shot transfer preserves the core hybrid-versus-DRL reliability separation while showing that guardrail-matched Safe 4D RLS-MPC is competitive under smoother processor-sharing dynamics. Finally, sweeping the cold-start-to-epoch ratio $4\times$ across $t_{\text{boot}} \in \{0.5, 1.0, 2.0\}\text{ s}$ on the Azure Day 9 burst preserves strict ranking invariance across all analytical and residual controllers at every boot latency (Table~\ref{tab:cross_crn} footnote).
+
+\begin{table*}[t]
+\centering
+\caption{Left: Independent \texttt{SimPy~4.1.2} zero-shot cross-engine validation (PS scheduling, 2-stage pipeline, Log-Normal cold start, ClarkNet 1995 1:1 2s \& outage, 15 eval seeds). Right: Controlled 3-way CRN audit ($N=200$) and 10-update online training VRF trajectory (8 seeds; MoR = mean of seed ratios, RoM = ratio of means).}
+\label{tab:cross_crn}
+\scriptsize
+\setlength{\tabcolsep}{2.7pt}
+\begin{tabular}{@{}lrrrr@{\hspace{1.2em}}lrrrrr@{}}
+\toprule
+\multicolumn{5}{c}{Independent \texttt{SimPy~4.1.2} Zero-Shot Cross-Engine (ClarkNet)} & \multicolumn{6}{c}{Controlled 3-Way CRN Audit ($N=200$) \& 8-Seed Online VRF Bins} \\
+\cmidrule(r{1.0em}){1-5} \cmidrule{6-11}
+Controller & C1 (1:1 2s) & C2 Outage & Mean & $\text{SD}_{\text{tr}}$ & Mode / Online Bin & $\overline{\Delta R}\pm\text{SE}$ / $\overline{\mathrm{Var}(R^B)}$ & $\mathrm{Var}(\Delta R)$ & $\rho$ & MoR VRF & Theo./RoM \\
+\midrule
+Threshold HPA & $-2376.2$ & $-390.4$ & $-1383.3$ & $0.0$ & IRN (Unsync, $N{=}200$) & $+9.10 \pm 6.36$ & $8078.7$ & $+0.092$ & $0.60\times$ & $0.60\times$ \\
+FS-PPO (20k) & $-172.1$ & $-643.5$ & $-407.8$ & $115.5$ & Scenario-CRN ($N{=}200$) & $+9.69 \pm 1.89$ & $717.6$ & $+0.924$ & $6.73\times$ & $6.73\times$ \\
+Economic MPC & $-190.9$ & $-620.4$ & $-405.6$ & $0.0$ & Substream-Sync ($N{=}200$) & $+8.78 \pm 2.68$ & $1440.5$ & $+0.850$ & $3.35\times$ & $3.35\times$ \\
+FS-PPO (100k) & $-155.7$ & $-536.6$ & $-346.2$ & $104.7$ & \emph{Online $u_{1\text{--}10}$} & $4828.1$ & $740.5$ & $+0.938$ & $9.39\times$ & $6.52\times$ \\
+PID & $-296.2$ & $-288.7$ & $-292.5$ & $0.0$ & \emph{Online $u_{11\text{--}20}$} & $4461.2$ & $492.7$ & $+0.956$ & $10.69\times$ & $9.05\times$ \\
+Smooth MPC & $-168.0$ & $-256.7$ & $-212.3$ & $0.0$ & \emph{Online $u_{21\text{--}30}$} & $5203.2$ & $773.9$ & $+0.945$ & $9.25\times$ & $6.72\times$ \\
+Safe Econ. MPC & $\mathbf{-153.3}$ & $-269.5$ & $-211.4$ & $0.0$ & \emph{Online $u_{31\text{--}40}$} & $3611.9$ & $748.1$ & $+0.942$ & $6.65\times$ & $4.83\times$ \\
+Safe 4D RLS-MPC & $-160.6$ & $\mathbf{-246.6}$ & $\mathbf{-203.6}$ & $0.0$ & \emph{Online $u_{41\text{--}50}$} & $4666.6$ & $891.7$ & $+0.937$ & $6.90\times$ & $5.23\times$ \\
+Std-ResPPO (20k) & $-154.7$ & $-252.5$ & $\mathbf{-203.6}$ & $\mathbf{13.3}$ & \emph{Pooled $u_{1\text{--}50}$} & $4510.3$ & $744.7$ & $+0.935$ & $6.77\times$ & $6.06\times$ \\
+\textbf{CRN-ResPPO (20k)} & $-157.2$ & $-253.6$ & $-205.3$ & $14.3$ & & & & & & \\
+\bottomrule
+\end{tabular}
+\vspace{2pt}
+\begin{minipage}{\textwidth}\scriptsize
+Cold-start ratio sensitivity on Azure Day 9 burst ($t_{\text{boot}} \in \{0.5, 1.0, 2.0\}\text{ s}$, 8 train $\times$ 10 eval seeds): CRN-ResPPO ($-244.8, -245.0, -255.7$) beats Std-ResPPO ($-245.9, -247.2, -258.6$), Safe Economic MPC ($-261.2, -261.3, -260.8$), Economic MPC ($-264.6, -269.1, -281.9$), Safe 4D RLS-MPC ($-304.6, -315.9, -317.4$), and Smooth MPC ($-322.7, -326.2, -331.0$) at every boot ratio. Right panel: top three rows report converged 3-way audit ($\overline{\Delta R}\pm\text{SE}$, empirical vs.\ theoretical Eq.~\ref{eq:vrf} VRF); bottom six rows report 8-seed online training bins ($\overline{\mathrm{Var}(R^B)}$, $\overline{\mathrm{Var}(\Delta R)}$, MoR vs.\ RoM VRF).
+\end{minipage}
+\end{table*}
+
+% ============================================================================
+% 6. SCALABILITY & CRN-CONTROLLED SOBOL SENSITIVITY ANALYSIS
+% ============================================================================
+\section{Scalability and CRN-Controlled Global Sensitivity Analysis}\label{sec:vv}
+
+\subsection{Isolated Single-Thread CPU Scalability}
+To verify real-time deployability on commodity edge orchestrator CPUs without GPU acceleration, we profiled every production controller and the generic control loop under strict single-thread pinning (\texttt{OMP/OPENBLAS/MKL\_NUM\_THREADS=1}, median and P95 across $450$ steady-state steps). As reported in Table~\ref{tab:sobol_cpu} and Fig.~\ref{fig:scale_sobol}a, adding the exact convex cubic power gradient raises Economic MPC latency by $0.28\text{ ms}$ over Smooth MPC ($1.929\text{ ms}$ vs.\ $1.648\text{ ms}$; Safe 4D RLS-MPC runs in $1.668\text{ ms}$ median / $1.823\text{ ms}$ P95), and production CRN-ResPPO executes in $1.987\text{ ms/step}$ median ($2.049\text{ ms}$ P95)---over $1,000\times$ faster than the $2.0\text{ s}$ epoch. Scaling actuator dimensionality $16\times$ from $m=2$ to $m=32$ at $H=5$ in the generic linear PGD-QP scalability kernel adds only $0.06\text{ ms}$ ($1.631\text{ ms}$ to $1.694\text{ ms}$, vs.\ $1.629\text{ ms}$ at $m=4, H=5$, excluding the production cubic-power gradient and guardrail wrapper), while scaling horizon $H$ from $3$ to $15$ grows linearly from $1.233\text{ ms}$ to $3.578\text{ ms}$.
+
+\subsection{CRN-Controlled Sobol Global Sensitivity Analysis}
+To eliminate Monte Carlo noise pollution in sensitivity estimation, we executed a post-hoc diagnostic CRN-controlled Saltelli--Jansen Sobol GSA \citep{jansen1999analysis,saltelli2010variance} across the six continuous hyperparameters $(\beta_0, \kappa_1, \kappa_2, \Delta u_{\max}, \lambda_{\text{RLS}}, \alpha_d)$ centered on the fixed nominal operating point ($\beta_0 = 0.45$). Using scrambled Sobol quasi-Monte Carlo base sample $N=2,048$ ($16,384$ parameter vectors evaluated over a fixed three-seed substream-synchronized multi-regime Azure Days 8--14 ensemble spanning calm, flash-crowd, and 75\% outage epochs; $49,152$ DES rollouts; never used for controller tuning) with $1,000$-resample bootstrap standard errors, the estimator achieved tight precision ($\max \text{SE} = 0.0276 < 0.035$, $\sum S_1 = 0.624$, $\sum S_T = 1.804$).
+
+Table~\ref{tab:sobol_cpu} and Fig.~\ref{fig:scale_sobol}b reveal an interpretable sensitivity hierarchy atop the Convex Economic MPC backbone:
+\begin{enumerate}
+    \item Four parameters carry clear first-order main effects ($S_1 > 3.4\,\text{SE}$) alongside strong multi-parameter interactions: slew limit $\Delta u_{\max}$ ($S_1 = 0.205$, $S_T = 0.637$), disturbance observer gain $\alpha_d$ ($S_1 = 0.094$, $S_T = 0.431$), residual authority ceiling $\beta_0$ ($S_1 = 0.144$, $S_T = 0.416$), and RLS forgetting factor $\lambda_{\text{RLS}}$ ($S_1 = 0.139$, $S_T = 0.262$).
+    \item By contrast, both fault-gate slopes---innovation slope $\kappa_2$ ($S_1 = 0.021 \pm 0.023$, indistinguishable from zero within one SE; $S_T = 0.044 \pm 0.003$) and SLA slope $\kappa_1$ ($S_1 = 0.022 \pm 0.023$; $S_T = 0.015 \pm 0.001$)---exhibit minimal total variance, confirming that once the Asymmetric Safety Guardrail is active, the exponential fault gate operates across a broad, insensitive tuning plateau.
+\end{enumerate}
+
+\begin{table*}[t]
+\centering
+\caption{Left: Post-hoc diagnostic CRN-controlled Sobol GSA ($N=2,048$, $1,000$-resample bootstrap SE, $\max\text{SE}=0.0276$). Right: Isolated single-thread CPU latency (\texttt{OMP/OPENBLAS/MKL=1}).}
+\label{tab:sobol_cpu}
+\scriptsize
+\setlength{\tabcolsep}{3.6pt}
+\begin{tabular}{@{}lrrrr@{\hspace{1.4em}}lrr@{}}
+\toprule
+\multicolumn{5}{c}{CRN-Controlled Sobol GSA ($\sum S_1 = 0.624$, $\sum S_T = 1.804$)} & \multicolumn{3}{c}{Single-Thread CPU Execution Latency} \\
+\cmidrule(r{1.2em}){1-5} \cmidrule{6-8}
+Parameter [Range] & Nominal & $S_1 \pm \text{SE}$ & $S_T \pm \text{SE}$ & $S_T - S_1$ & Controller / Scale & Median (ms) & P95 (ms) \\
+\midrule
+$\Delta u_{\max}$ [0.18, 0.50] & $0.35$ & $0.205 \pm 0.025$ & $0.637 \pm 0.026$ & $0.432$ & Threshold HPA & $0.0018$ & $0.0018$ \\
+$\alpha_d$ [0.25, 0.80] & $0.55$ & $0.094 \pm 0.028$ & $0.431 \pm 0.016$ & $0.337$ & PID / FS-PPO (4-frame) & $0.0050$ / $0.0420$ & $0.0052$ / $0.0439$ \\
+$\beta_0$ [0.20, 0.75] & $0.45$ & $0.144 \pm 0.025$ & $0.416 \pm 0.016$ & $0.272$ & Smooth / Safe 4D MPC & $1.6480$ / $1.6675$ & $1.7025$ / $1.8231$ \\
+$\lambda_{\text{RLS}}$ [0.84, 0.98] & $0.92$ & $0.139 \pm 0.025$ & $0.262 \pm 0.013$ & $0.123$ & Safe Economic MPC & $1.9329$ & $1.9855$ \\
+$\kappa_2$ [4.0, 24.0] & $12.0$ & $0.021 \pm 0.023$ & $0.044 \pm 0.003$ & $0.023$ & \textbf{CRN-ResPPO ($m=4, H=5$)} & $\mathbf{1.9874}$ & $\mathbf{2.0491}$ \\
+$\kappa_1$ [20.0, 140.0] & $65.0$ & $0.022 \pm 0.023$ & $0.015 \pm 0.001$ & $-0.007^\dagger$ & Generic ($m=32, H=5$) & $1.6940$ & $1.7660$ \\
+ & & & & & Generic ($m=4, H=15$) & $3.5780$ & $3.6400$ \\
+\bottomrule
+\end{tabular}
+\vspace{2pt}
+\begin{minipage}{\textwidth}\scriptsize
+$^\dagger$The slightly negative $S_T - S_1 = -0.007$ for $\kappa_1$ reflects standard finite-sample Jansen estimator noise near a negligible first-order effect ($S_1 = 0.022 \pm 0.023$, well within $1\,\text{SE}$ of zero).
+\end{minipage}
+\end{table*}
+
+\begin{figure*}[t]
+    \centering
+    \includegraphics[width=\textwidth]{figures/fig6_scalability_and_sobol.pdf}
+    \caption{(a) Single-thread CPU scalability across control dimensions $m \in \{2,\dots,32\}$ and horizons $H \in \{3,5,10,15\}$. (b) CRN-controlled Jansen Sobol indices ($N=2,048$, bootstrap SE bars): slew limit $\Delta u_{\max}$, observer gain $\alpha_d$, residual ceiling $\beta_0$, and RLS forgetting $\lambda_{\text{RLS}}$ govern tuning sensitivity, whereas both fault-gate slopes ($\kappa_1, \kappa_2$) lie on an insensitive plateau.}
+    \label{fig:scale_sobol}
+\end{figure*}
+
+% ============================================================================
+% 7. DISCUSSION, THREATS TO VALIDITY, AND CONCLUSION
+% ============================================================================
+\section{Discussion, Threats to Validity, and Conclusion}\label{sec:discussion}
+
+\subsection{Scope of Inference and Threats to Validity}
+Following recent simulation V\&V reporting standards \citep{peng2027identifying,sargent2013verification}, we explicitly delineate the scope of inference across three validity axes:
+
+\emph{Internal validity.} Although our primary Azure 2019 experiments map one-minute arrival buckets onto $2.0\text{ s}$ epochs ($30\times$ time-base compression), two targeted controls bound potential pacing distortion: (i) sweeping the cold-start-to-epoch ratio $4\times$ ($t_{\text{boot}} \in \{0.5, 1.0, 2.0\}\text{ s}$) preserved exact controller rankings across all analytical and residual methods, and (ii) independent \texttt{SimPy} evaluation on unscaled 1:1 2-second ClarkNet traffic preserved the clear reliability gap between hybrid/safe-MPC controllers and end-to-end DRL. Residual stochastic uncertainty is controlled via $8$ training seeds $\times 20$ evaluation seeds and dual-unit statistical tests; we transparently report both significant gains (vs.\ Safe 4D RLS-MPC, Economic MPC, Smooth MPC, and FS-PPO 100k across both evaluation and training seeds) and statistical boundaries ($p_{\text{tr}} = 0.078$, 7/8 seeds vs.\ Safe Economic MPC; parity with equal-budget Std-ResPPO 20k; and \texttt{SimPy} parity with Safe 4D RLS-MPC). Finally, the 3-seed Sobol GSA in Section~\ref{sec:vv} uses held-out Days 8--14 strictly as a post-hoc diagnostic sensitivity analysis and was never used for hyperparameter selection.
+
+\emph{External validity.} Even with analytical queueing verification and zero-shot cross-validation onto a two-stage processor-sharing \texttt{SimPy} engine with stochastic log-normal container boot delays, discrete-event simulators abstract away real Kubernetes/K3s artifacts including JVM/Go garbage-collection pauses, registry image-pull variance, multi-hop TCP congestion, and complex fan-out microservice DAGs \citep{andreoli2025cloudsim7g}. Furthermore, the three public traces cover HTTP serverless and web request workloads; batch GPU inference, stateful database sharding, or non-stationary adversarial traffic may exhibit different queueing dynamics and require re-calibration of the empirical duration table.
+
+\emph{Construct validity.} Operational utility depends on the chosen weights balancing SLA compliance, cubic/linear power, P95 latency, and actuator smoothness (Eqs.~\ref{eq:rsla}--\ref{eq:rsmooth}); different SLA-to-energy price ratios would shift the optimal point along the Power--SLA frontier (Fig.~\ref{fig:bench_pareto}b). Decomposing step-level thrashing into integer cloud Replica Churn (RepCh) and microsecond edge DVFS switching (DVFS) mitigates construct ambiguity between hardware time constants, yet explicit per-actuator asymmetric smoothness penalties remain a natural refinement. Finally, offline substream-synchronized CRN requires repeatable RNG substreams inside a simulator twin---readily available in DES frameworks \citep{calheiros2011cloudsim,andreoli2025cloudsim7g} but not during direct online training on physical hardware---and our three-way CRN audit shows that post-convergence micro-substream synchronization can lose monotonicity relative to macro Scenario-CRN under heavy-tailed threshold jumps.
+
+\subsection{Operational Deployment Workflow}
+For practical MEC--Kubernetes integration, the verified results support a three-stage rollout workflow. First, operators calibrate the DES twin from historical Prometheus request-rate and latency logs and deploy Safe Economic RLS-MPC alone in shadow mode under synthetic outage and scrape-lag tests---already capturing sub-2~ms CPU execution and OOD outage protection from epoch zero. Second, offline residual PPO training requires only $20,000$ simulator steps (minutes on one workstation CPU) and inherits tight multi-seed consistency ($\text{SD}_{\text{tr}} = 5.5$) from its residual Economic MPC backbone without exhaustive hyperparameter sweeps. Third, operators prioritize tuning along the CRN-Sobol hierarchy (Table~\ref{tab:sobol_cpu})---focusing on $\Delta u_{\max}$, $\alpha_d$, $\beta_0$, and $\lambda_{\text{RLS}}$ while leaving the insensitive gate slopes $(\kappa_1, \kappa_2)$ at defaults---and expose the scalar gate $\beta_k$ in observability dashboards as an interpretable real-time anomaly signal. As noted in Section~\ref{sec:results}, adding a fault-duration hysteresis latch on $\beta_k$ during prolonged outages and explicit arrival forecasters or Smith-predictor backlog estimators under Lag-2 telemetry remain practical extensions.
+
+\subsection{Conclusion}
+This paper presented a safe residual reinforcement learning framework for closed-loop cloud--edge simulation control, evaluated on an analytically verified discrete-event simulator driven by real Microsoft Azure Functions 2019 and NASA KSC HTTP workloads and cross-validated zero-shot on an independent \texttt{SimPy~4.1.2} processor-sharing microservice engine with real-time ClarkNet HTTP traffic. Coupling a delay-aligned convex Economic RLS-MPC backbone with an innovation-gated residual PPO actor, a simplified three-rule Asymmetric Safety Guardrail, and substream-synchronized CRN training achieved the highest aggregate All-6 return ($-244.0$), significantly outperforming Convex Economic MPC ($+24.82$), guardrail-matched Safe 4D RLS-MPC ($+11.70$), linear Smooth MPC ($+28.46$), and fivefold-budget end-to-end FS-PPO ($+31.21$, $p_{\text{MWU}} = 1.55\times 10^{-4}$), while beating Safe Economic MPC across 20 evaluation seeds ($+4.20$, $p_{\text{Holm}} = 4.65\times 10^{-3}$) and 7 of 8 training seeds ($p_{\text{tr}} = 0.078$). Crucially, the residual MPC architecture cuts inter-seed training variance $7.87\times$ relative to FS-PPO while CRN accelerates early-update convergence ($\mathrm{VRF}=9.39\times$--$10.69\times$), and policies transfer zero-shot onto \texttt{SimPy} at parity with guardrail-matched Safe 4D RLS-MPC and well ahead of FS-PPO ($+140.8$, $53.5\times$ lower variance) at $1.99\text{ ms/step}$ on a single CPU thread. All simulation code, trace-processing pipelines, analytical verification scripts, multi-seed checkpoints, and cross-engine benchmarks are openly released to support reproducible simulation-based control research.
+
+% ============================================================================
+% BACK MATTER
+% ============================================================================
+\printcredits
+
+\section*{Declaration of competing interest}
+The authors declare that they have no known competing financial interests or personal relationships that could have appeared to influence the work reported in this paper.
+
+\section*{Funding}
+This research was supported by the research fund of Hanbat National University in 2026. The funder had no role in study design, data collection and analysis, decision to publish, or preparation of the manuscript.
+
+\section*{Data and code availability}
+All Python source code for the request-level cloud--edge DES plant, analytical queueing verification suite, independent \texttt{SimPy~4.1.2} cross-engine validator, controllers, real-trace preprocessing scripts (Microsoft Azure Functions 2019, NASA KSC 1995, ClarkNet 1995), eight-seed benchmark and V\&V audit scripts, and figure generators are publicly available at \url{https://github.com/marAI-city/crn-resppo-cloud-edge-control}.
+
+\bibliographystyle{elsarticle-num}
+{\setlength{\bibsep}{1.5pt plus 0.3ex}
+\bibliography{references}}
+
+\end{document}

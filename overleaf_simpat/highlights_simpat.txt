@@ -1,5 +1,5 @@
 - Queueing-verified DES driven by real Azure 2019, NASA, and ClarkNet HTTP traces.
 - Delay-aligned convex Economic RLS-MPC with innovation-gated residual PPO actor.
-- Ranks first across all six scenarios, beating Safe Economic MPC and 5x-budget PPO.
-- Transfers zero-shot to independent SimPy processor-sharing engine on 1:1 2s traffic.
+- Top aggregate six-scenario return, beating Safe 4D, Safe Economic, and 5x PPO.
+- Zero-shot SimPy transfer on 1:1 ClarkNet traffic at parity with Safe 4D MPC.
 - Runs in 1.99 ms/step on one CPU thread with CRN-controlled Sobol sensitivity.

@@ -1,0 +1,230 @@
+[
+  {
+    "key": "nieto2025comparing",
+    "doi": "10.1016/j.simpat.2025.103170",
+    "ok": true,
+    "status": "200"
+  },
+  {
+    "key": "khoshvaght2025multiobjective",
+    "doi": "10.1016/j.simpat.2025.103161",
+    "ok": true,
+    "status": "200"
+  },
+  {
+    "key": "agosjawaddi2024integrating",
+    "doi": "10.1016/j.simpat.2023.102858",
+    "ok": true,
+    "status": "200"
+  },
+  {
+    "key": "zafeiropoulos2022reinforcement",
+    "doi": "10.1016/j.simpat.2021.102461",
+    "ok": true,
+    "status": "200"
+  },
+  {
+    "key": "zhang2026mpc",
+    "doi": "10.1016/j.simpat.2026.103301",
+    "ok": true,
+    "status": "200"
+  },
+  {
+    "key": "calheiros2011cloudsim",
+    "doi": "10.1002/spe.995",
+    "ok": true,
+    "status": "200"
+  },
+  {
+    "key": "andreoli2025cloudsim7g",
+    "doi": "10.1002/spe.3413",
+    "ok": true,
+    "status": "200"
+  },
+  {
+    "key": "loridobotran2014review",
+    "doi": "10.1007/s10723-014-9314-7",
+    "ok": true,
+    "status": "200"
+  },
+  {
+    "key": "beloglazov2012energy",
+    "doi": "10.1016/j.future.2011.04.017",
+    "ok": true,
+    "status": "200"
+  },
+  {
+    "key": "rossi2019horizontal",
+    "doi": "10.1109/CLOUD.2019.00061",
+    "ok": true,
+    "status": "200"
+  },
+  {
+    "key": "pannocchia2003disturbance",
+    "doi": "10.1002/aic.690490213",
+    "ok": true,
+    "status": "200"
+  },
+  {
+    "key": "maeder2009linear",
+    "doi": "10.1016/j.automatica.2009.06.005",
+    "ok": true,
+    "status": "200"
+  },
+  {
+    "key": "normeyrico2008deadtime",
+    "doi": "10.1016/j.conengprac.2007.05.006",
+    "ok": true,
+    "status": "200"
+  },
+  {
+    "key": "schulman2017proximal",
+    "doi": "10.48550/arXiv.1707.06347",
+    "ok": true,
+    "status": "200"
+  },
+  {
+    "key": "johannink2019residual",
+    "doi": "10.1109/ICRA.2019.8794127",
+    "ok": true,
+    "status": "200"
+  },
+  {
+    "key": "ames2019control",
+    "doi": "10.23919/ECC.2019.8796030",
+    "ok": true,
+    "status": "200"
+  },
+  {
+    "key": "mysore2021regularizing",
+    "doi": "10.1109/ICRA48506.2021.9561138",
+    "ok": true,
+    "status": "200"
+  },
+  {
+    "key": "han2025drmpc",
+    "doi": "10.1109/LRA.2025.3546106",
+    "ok": true,
+    "status": "200"
+  },
+  {
+    "key": "glasserman1992crn",
+    "doi": "10.1287/mnsc.38.6.884",
+    "ok": true,
+    "status": "200"
+  },
+  {
+    "key": "lecuyer2002object",
+    "doi": "10.1287/opre.50.6.1073.358",
+    "ok": true,
+    "status": "200"
+  },
+  {
+    "key": "sargent2013verification",
+    "doi": "10.1057/jos.2012.20",
+    "ok": true,
+    "status": "200"
+  },
+  {
+    "key": "law2017tutorial",
+    "doi": "10.1109/WSC.2017.8247814",
+    "ok": true,
+    "status": "200"
+  },
+  {
+    "key": "saltelli2010variance",
+    "doi": "10.1016/j.cpc.2009.09.018",
+    "ok": true,
+    "status": "200"
+  },
+  {
+    "key": "jansen1999analysis",
+    "doi": "10.1016/S0010-4655(98)00154-4",
+    "ok": true,
+    "status": "200"
+  },
+  {
+    "key": "peng2027identifying",
+    "doi": "10.1016/j.simpat.2026.103362",
+    "ok": true,
+    "status": "200"
+  },
+  {
+    "key": "shahrad2020serverless",
+    "doi": "10.48550/arXiv.2003.03423",
+    "ok": true,
+    "status": "200"
+  },
+  {
+    "key": "arlitt1997internet",
+    "doi": "10.1109/90.649565",
+    "ok": true,
+    "status": "200"
+  },
+  {
+    "key": "harcholbalter2013performance",
+    "doi": "10.1017/CBO9781139226424",
+    "ok": true,
+    "status": "200"
+  },
+  {
+    "key": "rawlings2012economic",
+    "doi": "10.1109/CDC.2012.6425822",
+    "ok": true,
+    "status": "200"
+  },
+  {
+    "key": "ellis2014tutorial",
+    "doi": "10.1016/j.jprocont.2014.03.010",
+    "ok": true,
+    "status": "200"
+  },
+  {
+    "key": "qu2018autoscaling",
+    "doi": "10.1145/3148149",
+    "ok": true,
+    "status": "200"
+  },
+  {
+    "key": "brunke2022safe",
+    "doi": "10.1146/annurev-control-042920-020211",
+    "ok": true,
+    "status": "200"
+  },
+  {
+    "key": "hollmann2014family",
+    "doi": "10.1016/j.simpat.2014.07.003",
+    "ok": true,
+    "status": "200"
+  },
+  {
+    "key": "foures2016specification",
+    "doi": "10.1016/j.simpat.2016.03.002",
+    "ok": true,
+    "status": "200"
+  },
+  {
+    "key": "fachada2017model",
+    "doi": "10.1016/j.simpat.2016.12.013",
+    "ok": true,
+    "status": "200"
+  },
+  {
+    "key": "durst2022novel",
+    "doi": "10.1016/j.simpat.2022.102515",
+    "ok": true,
+    "status": "200"
+  },
+  {
+    "key": "xie2025modular",
+    "doi": "10.1016/j.simpat.2025.103136",
+    "ok": true,
+    "status": "200"
+  },
+  {
+    "key": "olsen2019increasing",
+    "doi": "10.1109/TR.2018.2850315",
+    "ok": true,
+    "status": "200"
+  }
+]

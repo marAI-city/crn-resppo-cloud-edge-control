@@ -407,16 +407,17 @@ def make_fig4_benchmark_and_pareto(summary: dict) -> None:
     ax = axes[1]
     ov = summary["overall_All6"]
     pts = [
-        ("Economic_MPC",      "Economic MPC",     C_EMPC,  "v", (8, -22)),
-        ("CRN_ResPPO_20k",    "CRN-ResPPO (20k)", C_CRN,   "*", (-74, 18)),
-        ("Std_ResPPO_20k",    "Std-ResPPO (20k)", C_STD,   "p", (16, 22)),
-        ("Safe_Economic_MPC", "Safe Econ. MPC",   C_SMPC,  "D", (18, -2)),
-        ("4D_RLS_MPC",        "4D RLS-MPC",       "#3A7D44", "^", (14, -20)),
-        ("FS_PPO_100k",       "FS-PPO (100k)",    C_FS100, "o", (-64, -22)),
-        ("Threshold_HPA",     "HPA",              C_HPA,   "s", (6, -24)),
-        ("FS_PPO_20k",        "FS-PPO (20k)",     C_FS20,  "P", (-42, 16)),
-        ("PID",               "PID",              C_PID,   "X", (-32, -22)),
-        ("Smooth_MPC",        "Smooth MPC",       C_MPC,   "h", (-64, -18)),
+        ("Economic_MPC",      "Economic MPC",     C_EMPC,    "v", (8, -22)),
+        ("CRN_ResPPO_20k",    "CRN-ResPPO (20k)", C_CRN,     "*", (-76, 18)),
+        ("Std_ResPPO_20k",    "Std-ResPPO (20k)", C_STD,     "p", (14, 26)),
+        ("Safe_Economic_MPC", "Safe Econ. MPC",   C_SMPC,    "D", (18, 4)),
+        ("Safe_4D_RLS_MPC",   "Safe 4D MPC",      "#1B7837", ">", (18, -12)),
+        ("4D_RLS_MPC",        "4D RLS-MPC",       "#3A7D44", "^", (-54, -22)),
+        ("FS_PPO_100k",       "FS-PPO (100k)",    C_FS100,   "o", (-64, -22)),
+        ("Threshold_HPA",     "HPA",              C_HPA,     "s", (6, -24)),
+        ("FS_PPO_20k",        "FS-PPO (20k)",     C_FS20,    "P", (-42, 16)),
+        ("PID",               "PID",              C_PID,     "X", (-32, -22)),
+        ("Smooth_MPC",        "Smooth MPC",       C_MPC,     "h", (-64, -18)),
     ]
     for m, lbl, clr, mk, offset in pts:
         pwr = ov[m]["power"]["mean"]
@@ -501,8 +502,9 @@ def make_fig5_ablation_and_crn(summary: dict, vv: dict) -> None:
     ax.set_title("(b) Controlled 3-Way CRN Synchronization Audit (N = 200)")
     ax.set_ylim(min(vars_d) * 0.35, max(vars_d) * 3.8)
     for bar, v, vrf, rho in zip(bars, vars_d, vrfs, rhos):
+        rho_r = rho + (1e-9 if rho >= 0 else -1e-9)
         ax.text(bar.get_x() + bar.get_width() / 2, v * 1.18,
-                f"VRF = {vrf:.2f}x\nrho = {rho:+.3f}", ha="center", va="bottom",
+                f"VRF = {vrf:.2f}x\nrho = {rho_r:+.3f}", ha="center", va="bottom",
                 fontsize=7.7, fontweight="bold", color="#111111")
 
     fig.tight_layout(w_pad=2.2)
