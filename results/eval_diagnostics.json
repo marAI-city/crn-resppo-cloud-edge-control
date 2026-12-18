@@ -1,0 +1,102 @@
+{
+  "holm_bonferroni": {
+    "Smooth_MPC": {
+      "diff": 49.706,
+      "dz": 3.11,
+      "p_raw": 1.9073486328125e-06,
+      "p_holm": 1.52587890625e-05
+    },
+    "Std_ResPPO_10k": {
+      "diff": 26.681,
+      "dz": 3.01,
+      "p_raw": 1.9073486328125e-06,
+      "p_holm": 1.52587890625e-05
+    },
+    "Std_ResPPO_20k": {
+      "diff": 16.216,
+      "dz": 2.17,
+      "p_raw": 1.9073486328125e-06,
+      "p_holm": 1.52587890625e-05
+    },
+    "FS_PPO_20k": {
+      "diff": 35.372,
+      "dz": 4.06,
+      "p_raw": 1.9073486328125e-06,
+      "p_holm": 1.52587890625e-05
+    },
+    "PID": {
+      "diff": 53.065,
+      "dz": 4.78,
+      "p_raw": 1.9073486328125e-06,
+      "p_holm": 1.52587890625e-05
+    },
+    "Threshold_HPA": {
+      "diff": 61.129,
+      "dz": 2.58,
+      "p_raw": 1.9073486328125e-06,
+      "p_holm": 1.52587890625e-05
+    },
+    "4D_RLS_MPC": {
+      "diff": 18.544,
+      "dz": 0.97,
+      "p_raw": 0.0005855560302734375,
+      "p_holm": 0.001171112060546875
+    },
+    "FS_PPO_100k": {
+      "diff": 5.918,
+      "dz": 0.7,
+      "p_raw": 0.013616561889648438,
+      "p_holm": 0.013616561889648438
+    }
+  },
+  "actuator_churn": {
+    "Threshold_HPA": {
+      "dvfs_gt020_pct": 17.25,
+      "rep_u_gt020_pct": 18.3375,
+      "off_gt020_pct": 0.0,
+      "shed_gt020_pct": 0.0,
+      "int_replica_chg_pct": 35.275,
+      "int_replica_delta_per_step": 0.35275000000000006
+    },
+    "PID": {
+      "dvfs_gt020_pct": 15.775,
+      "rep_u_gt020_pct": 19.5375,
+      "off_gt020_pct": 4.9375,
+      "shed_gt020_pct": 2.75,
+      "int_replica_chg_pct": 41.3,
+      "int_replica_delta_per_step": 0.6035
+    },
+    "Smooth_MPC": {
+      "dvfs_gt020_pct": 5.8625,
+      "rep_u_gt020_pct": 5.9875,
+      "off_gt020_pct": 11.85,
+      "shed_gt020_pct": 15.075,
+      "int_replica_chg_pct": 16.0375,
+      "int_replica_delta_per_step": 0.17475
+    },
+    "4D_RLS_MPC": {
+      "dvfs_gt020_pct": 20.2625,
+      "rep_u_gt020_pct": 13.4625,
+      "off_gt020_pct": 19.6125,
+      "shed_gt020_pct": 23.7625,
+      "int_replica_chg_pct": 29.025,
+      "int_replica_delta_per_step": 0.324
+    },
+    "FS_PPO_100k": {
+      "dvfs_gt020_pct": 12.8359375,
+      "rep_u_gt020_pct": 17.01875,
+      "off_gt020_pct": 2.9234375,
+      "shed_gt020_pct": 18.80625,
+      "int_replica_chg_pct": 36.965625,
+      "int_replica_delta_per_step": 0.433734375
+    },
+    "CRN_ResPPO_20k": {
+      "dvfs_gt020_pct": 26.890625,
+      "rep_u_gt020_pct": 13.88125,
+      "off_gt020_pct": 16.3234375,
+      "shed_gt020_pct": 15.5234375,
+      "int_replica_chg_pct": 27.1921875,
+      "int_replica_delta_per_step": 0.302078125
+    }
+  }
+}

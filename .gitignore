@@ -1,18 +1,28 @@
-# Python / uv environments
-.venv/
+# Python & caches
 __pycache__/
 *.py[cod]
-*$py.class
-*.egg-info/
+.venv/
+venv/
 .pytest_cache/
-.ruff_cache/
 
-# Unpublished manuscript, cover letter, and internal review files
-manuscript/
-*_리뷰.pdf
+# Resume caches & scratch
+data/cache_8seed/
+results/figures/preview/
+WORK_CHECKPOINT.md
 
-# OS / Editor artifacts
+# LaTeX build intermediates
+*.aux
+*.log
+*.bbl
+*.blg
+*.out
+*.xdv
+*.abs
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+
+# OS / Editor
 .DS_Store
 Thumbs.db
 .vscode/
-.idea/

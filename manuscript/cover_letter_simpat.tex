@@ -1,0 +1,40 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=2.0cm]{geometry}
+\usepackage{lmodern}
+\usepackage{amsmath}
+\usepackage[T1]{fontenc}
+\usepackage[hidelinks]{hyperref}
+\usepackage{enumitem}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.55em}
+
+\begin{document}
+
+\textbf{Date:} December 18, 2026 \hfill \textbf{To:} Editor-in-Chief, \textit{Simulation Modelling Practice and Theory}, Elsevier
+
+\textbf{Subject:} Submission of Original Research Article --- ``Safe Residual Reinforcement Learning with Common Random Numbers for Cloud--Edge Simulation Control''
+
+Dear Editor-in-Chief,
+
+We are pleased to submit our original research manuscript, \textit{``Safe Residual Reinforcement Learning with Common Random Numbers for Cloud--Edge Simulation Control,''} for consideration for publication in \textit{Simulation Modelling Practice and Theory}.
+
+Closed-loop resource orchestration in coupled cloud--edge systems presents a persistent challenge in simulation-based control: linear Model Predictive Control (MPC) adapts online to plant disturbances yet misses nonlinear cubic processor power versus tail-latency optima, while end-to-end deep reinforcement learning requires large simulation budgets, suffers from high inter-seed variance under stochastic request arrivals, and degrades under out-of-distribution infrastructure faults. This work contributes a unified discrete-event simulation (DES), safe hybrid control, and simulation verification and validation (V\&V) methodology aligned directly with the journal's scope:
+
+\begin{itemize}[leftmargin=1.4em, itemsep=0.35em, topsep=0.2em]
+    \item \textbf{Request-level Cloud--Edge DES with Authentic Traces:} A priority-queue request-level DES incorporating multi-server FIFO queues, heavy-tailed Pareto service demands, cubic edge DVFS power, integer cloud replicas with $1.0\text{ s}$ container cold starts, discrete hardware states, telemetry lag, and a one-sided SLA-versus-cost objective driven by authentic Wikimedia November 2024 traffic traces (\texttt{en.wikipedia.org} chronological train/test split and zero-shot \texttt{ja.wikipedia.org} transfer).
+    \item \textbf{Safe Hybrid Control with Innovation-Gated Residual PPO:} A three-dimensional delay-aligned offset-free Recursive Least-Squares MPC backbone (regulating SLA compliance, P95 latency, and cross-tier utilization balance) coupled with an innovation-gated residual PPO actor, an asymmetric control-barrier safety filter, and an asymmetric slew-rate filter.
+    \item \textbf{Fair Equal-Simulator-Budget Substream-Synchronized CRN Verification:} Explicitly accounting for doubled twin-rollout simulator calls across eight training seeds and twenty held-out evaluation seeds, the proposed CRN-ResPPO controller ranks first overall under equal $20,000$-call budgets, beats linear MPC on total return across every regime ($+49.7$ overall, $p = 1.9\times 10^{-6}$), cuts cluster power by $18.1\%$ at $92.7\%$ SLA compliance, cuts inter-seed spread $4.18\times$ versus equal-budget standard residual PPO, and surpasses fivefold-budget end-to-end PPO under unseen 75\% edge outages ($+57.0$, $p = 3.8\times 10^{-6}$).
+    \item \textbf{Simulation V\&V and Real-Time Deployment:} Causal ablations, a controlled three-way CRN audit ($13.3\times$ variance cut versus independent random numbers), isolated single-thread CPU profiling ($1.68\text{ ms/step}$ median, flat up to $32$ actuators), and a CRN-controlled Sobol global sensitivity analysis ($N=2,048$) eliminating Monte Carlo estimator pollution. Complete code, traces, checkpoints, and verification scripts are openly available at \url{https://github.com/marAI-city/crn-resppo-cloud-edge-control}.
+\end{itemize}
+
+We confirm that this manuscript is original, has not been published previously, and is not under consideration elsewhere. All authors have approved the manuscript and declare no competing interests. This research was supported by the research fund of Hanbat National University in 2026; the funder had no role in study design, data collection and analysis, decision to publish, or preparation of the manuscript.
+
+Thank you for your time and consideration.
+
+Sincerely,
+
+\vspace{0.6em}
+\textbf{Ahyun Lee} (Corresponding Author), Assistant Professor, Department of Intelligent Media Engineering, Hanbat National University, 125 Dongseo-daero, Yuseong-gu, Daejeon 34158, Republic of Korea (\texttt{ahyun@hanbat.ac.kr})\\
+On behalf of all authors: Sooyoung Jang, Sungpil Woo (Corresponding Author), and Ahyun Lee
+
+\end{document}

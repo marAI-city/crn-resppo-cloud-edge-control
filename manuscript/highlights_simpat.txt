@@ -1,0 +1,5 @@
+- Request-level cloud-edge DES model driven by real Wikimedia hourly traffic traces
+- 3D delay-aligned RLS-MPC with innovation-gated residual PPO and asymmetric CBF
+- Substream-sync CRN cuts seed spread 4.18x under equal 20k simulator-call budgets
+- Beats linear MPC in all regimes and cuts power 18.1% at 92.7% SLA compliance
+- Runs in 1.68 ms/step on one CPU thread with CRN-controlled Sobol sensitivity guide

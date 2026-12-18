@@ -1,0 +1,976 @@
+[
+  {
+    "key": "nieto2025comparing",
+    "doi": "10.1016/j.simpat.2025.103170",
+    "crossref": {
+      "ok": true,
+      "type": "journal-article",
+      "title": "Comparing Control Theory and Deep Reinforcement Learning techniques for decentralized task offloading in the edge–cloud continuum",
+      "authors": [
+        "Nieto, Gorka",
+        "Villegas, Neco",
+        "Diez, Luis",
+        "de la Iglesia, Idoia",
+        "Lopez-Novoa, Unai",
+        "Perfecto, Cristina",
+        "Agüero, Ramón"
+      ],
+      "container": "Simulation Modelling Practice and Theory",
+      "short_container": "Simulation Modelling Practice and Theory",
+      "volume": "144",
+      "issue": "",
+      "page": "103170",
+      "year": 2025,
+      "doi": "10.1016/j.simpat.2025.103170"
+    },
+    "openalex": {
+      "ok": true,
+      "title": "Comparing Control Theory and Deep Reinforcement Learning techniques for decentralized task offloading in the edge–cloud continuum",
+      "authors": [
+        "Gorka Nieto",
+        "Neco Villegas",
+        "Luis F. Diez",
+        "Idoia de la Iglesia",
+        "Unai López-Novoa",
+        "Cristina Perfecto",
+        "Ramón Agüero"
+      ],
+      "venue": "Simulation Modelling Practice and Theory",
+      "year": 2025,
+      "volume": "144",
+      "issue": null,
+      "first_page": "103170",
+      "last_page": "103170",
+      "cited_by_count": 4,
+      "openalex_id": "https://openalex.org/W4412005199"
+    },
+    "verified_both": true
+  },
+  {
+    "key": "khoshvaght2025multiobjective",
+    "doi": "10.1016/j.simpat.2025.103161",
+    "crossref": {
+      "ok": true,
+      "type": "journal-article",
+      "title": "A multi-objective deep reinforcement learning algorithm for spatio-temporal latency optimization in mobile IoT-enabled edge computing networks",
+      "authors": [
+        "Khoshvaght, Parisa",
+        "Haider, Amir",
+        "Rahmani, Amir Masoud",
+        "Gharehchopogh, Farhad Soleimanian",
+        "Anka, Ferzat",
+        "Lansky, Jan",
+        "Hosseinzadeh, Mehdi"
+      ],
+      "container": "Simulation Modelling Practice and Theory",
+      "short_container": "Simulation Modelling Practice and Theory",
+      "volume": "143",
+      "issue": "",
+      "page": "103161",
+      "year": 2025,
+      "doi": "10.1016/j.simpat.2025.103161"
+    },
+    "openalex": {
+      "ok": true,
+      "title": "A multi-objective deep reinforcement learning algorithm for spatio-temporal latency optimization in mobile IoT-enabled edge computing networks",
+      "authors": [
+        "Parisa Khoshvaght",
+        "Amir Haider",
+        "Amir Masoud Rahmani",
+        "Farhad Soleimanian Gharehchopogh",
+        "Ferzat Anka",
+        "Jan Lánský",
+        "Mehdi Hosseinzadeh"
+      ],
+      "venue": "Simulation Modelling Practice and Theory",
+      "year": 2025,
+      "volume": "143",
+      "issue": null,
+      "first_page": "103161",
+      "last_page": "103161",
+      "cited_by_count": 31,
+      "openalex_id": "https://openalex.org/W4410774333"
+    },
+    "verified_both": true
+  },
+  {
+    "key": "agosjawaddi2024integrating",
+    "doi": "10.1016/j.simpat.2023.102858",
+    "crossref": {
+      "ok": true,
+      "type": "journal-article",
+      "title": "Integrating OpenAI Gym and CloudSim Plus: A simulation environment for DRL Agent training in energy-driven cloud scaling",
+      "authors": [
+        "Agos Jawaddi, Siti Nuraishah",
+        "Ismail, Azlan"
+      ],
+      "container": "Simulation Modelling Practice and Theory",
+      "short_container": "Simulation Modelling Practice and Theory",
+      "volume": "130",
+      "issue": "",
+      "page": "102858",
+      "year": 2024,
+      "doi": "10.1016/j.simpat.2023.102858"
+    },
+    "openalex": {
+      "ok": true,
+      "title": "Integrating OpenAI Gym and CloudSim Plus: A simulation environment for DRL Agent training in energy-driven cloud scaling",
+      "authors": [
+        "Siti Nuraishah Agos Jawaddi",
+        "Azlan B. Ismail"
+      ],
+      "venue": "Simulation Modelling Practice and Theory",
+      "year": 2023,
+      "volume": "130",
+      "issue": null,
+      "first_page": "102858",
+      "last_page": "102858",
+      "cited_by_count": 34,
+      "openalex_id": "https://openalex.org/W4388071943"
+    },
+    "verified_both": true
+  },
+  {
+    "key": "zafeiropoulos2022reinforcement",
+    "doi": "10.1016/j.simpat.2021.102461",
+    "crossref": {
+      "ok": true,
+      "type": "journal-article",
+      "title": "Reinforcement learning-assisted autoscaling mechanisms for serverless computing platforms",
+      "authors": [
+        "Zafeiropoulos, Anastasios",
+        "Fotopoulou, Eleni",
+        "Filinis, Nikos",
+        "Papavassiliou, Symeon"
+      ],
+      "container": "Simulation Modelling Practice and Theory",
+      "short_container": "Simulation Modelling Practice and Theory",
+      "volume": "116",
+      "issue": "",
+      "page": "102461",
+      "year": 2022,
+      "doi": "10.1016/j.simpat.2021.102461"
+    },
+    "openalex": {
+      "ok": true,
+      "title": "Reinforcement learning-assisted autoscaling mechanisms for serverless computing platforms",
+      "authors": [
+        "Anastasios Zafeiropoulos",
+        "Eleni Fotopoulou",
+        "Nikos Filinis",
+        "Symeon Papavassiliou"
+      ],
+      "venue": "Simulation Modelling Practice and Theory",
+      "year": 2022,
+      "volume": "116",
+      "issue": null,
+      "first_page": "102461",
+      "last_page": "102461",
+      "cited_by_count": 82,
+      "openalex_id": "https://openalex.org/W4205552495"
+    },
+    "verified_both": true
+  },
+  {
+    "key": "zhang2026mpc",
+    "doi": "10.1016/j.simpat.2026.103301",
+    "crossref": {
+      "ok": true,
+      "type": "journal-article",
+      "title": "Model predictive control for aircraft engines based on MLP-enhanced EME model across the entire flight envelope",
+      "authors": [
+        "Zhang, Liming",
+        "Liu, Xiaofeng"
+      ],
+      "container": "Simulation Modelling Practice and Theory",
+      "short_container": "Simulation Modelling Practice and Theory",
+      "volume": "150",
+      "issue": "",
+      "page": "103301",
+      "year": 2026,
+      "doi": "10.1016/j.simpat.2026.103301"
+    },
+    "openalex": {
+      "ok": true,
+      "title": "Model predictive control for aircraft engines based on MLP-enhanced EME model across the entire flight envelope",
+      "authors": [
+        "Liming Zhang",
+        "Xiaofeng Liu"
+      ],
+      "venue": "Simulation Modelling Practice and Theory",
+      "year": 2026,
+      "volume": "150",
+      "issue": null,
+      "first_page": "103301",
+      "last_page": "103301",
+      "cited_by_count": 1,
+      "openalex_id": "https://openalex.org/W7162403588"
+    },
+    "verified_both": true
+  },
+  {
+    "key": "calheiros2011cloudsim",
+    "doi": "10.1002/spe.995",
+    "crossref": {
+      "ok": true,
+      "type": "journal-article",
+      "title": "CloudSim: a toolkit for modeling and simulation of cloud computing environments and evaluation of resource provisioning algorithms",
+      "authors": [
+        "Calheiros, Rodrigo N.",
+        "Ranjan, Rajiv",
+        "Beloglazov, Anton",
+        "De Rose, César A. F.",
+        "Buyya, Rajkumar"
+      ],
+      "container": "Software: Practice and Experience",
+      "short_container": "Softw Pract Exp",
+      "volume": "41",
+      "issue": "1",
+      "page": "23-50",
+      "year": 2011,
+      "doi": "10.1002/spe.995"
+    },
+    "openalex": {
+      "ok": true,
+      "title": "CloudSim: a toolkit for modeling and simulation of cloud computing environments and evaluation of resource provisioning algorithms",
+      "authors": [
+        "Rodrigo Neves Calheiros",
+        "Rajiv Kumar Ranjan",
+        "Anton Beloglazov",
+        "César A. F. De Rose",
+        "Rajkumar Buyya"
+      ],
+      "venue": "Software Practice and Experience",
+      "year": 2010,
+      "volume": "41",
+      "issue": "1",
+      "first_page": "23",
+      "last_page": "50",
+      "cited_by_count": 5742,
+      "openalex_id": "https://openalex.org/W2045287414"
+    },
+    "verified_both": true
+  },
+  {
+    "key": "andreoli2025cloudsim7g",
+    "doi": "10.1002/spe.3413",
+    "crossref": {
+      "ok": true,
+      "type": "journal-article",
+      "title": "<scp>CloudSim 7G</scp>: An Integrated Toolkit for Modeling and Simulation of Future Generation Cloud Computing Environments",
+      "authors": [
+        "Andreoli, Remo",
+        "Zhao, Jie",
+        "Cucinotta, Tommaso",
+        "Buyya, Rajkumar"
+      ],
+      "container": "Software: Practice and Experience",
+      "short_container": "Softw Pract Exp",
+      "volume": "55",
+      "issue": "6",
+      "page": "1041-1058",
+      "year": 2025,
+      "doi": "10.1002/spe.3413"
+    },
+    "openalex": {
+      "ok": true,
+      "title": "CloudSim 7G : An Integrated Toolkit for Modeling and Simulation of Future Generation Cloud Computing Environments",
+      "authors": [
+        "Remo Andreoli",
+        "Jie Wen Zhao",
+        "Tommaso Cucinotta",
+        "Rajkumar Buyya"
+      ],
+      "venue": "Software Practice and Experience",
+      "year": 2025,
+      "volume": "55",
+      "issue": "6",
+      "first_page": "1041",
+      "last_page": "1058",
+      "cited_by_count": 50,
+      "openalex_id": "https://openalex.org/W4407117397"
+    },
+    "verified_both": true
+  },
+  {
+    "key": "loridobotran2014review",
+    "doi": "10.1007/s10723-014-9314-7",
+    "crossref": {
+      "ok": true,
+      "type": "journal-article",
+      "title": "A Review of Auto-scaling Techniques for Elastic Applications in Cloud Environments",
+      "authors": [
+        "Lorido-Botran, Tania",
+        "Miguel-Alonso, Jose",
+        "Lozano, Jose A."
+      ],
+      "container": "Journal of Grid Computing",
+      "short_container": "J Grid Computing",
+      "volume": "12",
+      "issue": "4",
+      "page": "559-592",
+      "year": 2014,
+      "doi": "10.1007/s10723-014-9314-7"
+    },
+    "openalex": {
+      "ok": true,
+      "title": "A Review of Auto-scaling Techniques for Elastic Applications in Cloud Environments",
+      "authors": [
+        "Tania Lorido-Botrán",
+        "José Miguel-Alonso",
+        "Jose Antonio Lozano"
+      ],
+      "venue": "Journal of Grid Computing",
+      "year": 2014,
+      "volume": "12",
+      "issue": "4",
+      "first_page": "559",
+      "last_page": "592",
+      "cited_by_count": 1011,
+      "openalex_id": "https://openalex.org/W2080046268"
+    },
+    "verified_both": true
+  },
+  {
+    "key": "beloglazov2012energy",
+    "doi": "10.1016/j.future.2011.04.017",
+    "crossref": {
+      "ok": true,
+      "type": "journal-article",
+      "title": "Energy-aware resource allocation heuristics for efficient management of data centers for Cloud computing",
+      "authors": [
+        "Beloglazov, Anton",
+        "Abawajy, Jemal",
+        "Buyya, Rajkumar"
+      ],
+      "container": "Future Generation Computer Systems",
+      "short_container": "Future Generation Computer Systems",
+      "volume": "28",
+      "issue": "5",
+      "page": "755-768",
+      "year": 2012,
+      "doi": "10.1016/j.future.2011.04.017"
+    },
+    "openalex": {
+      "ok": true,
+      "title": "Energy-aware resource allocation heuristics for efficient management of data centers for Cloud computing",
+      "authors": [
+        "Anton Beloglazov",
+        "Jemal Abawajy",
+        "Rajkumar Buyya"
+      ],
+      "venue": "Future Generation Computer Systems",
+      "year": 2011,
+      "volume": "28",
+      "issue": "5",
+      "first_page": "755",
+      "last_page": "768",
+      "cited_by_count": 3235,
+      "openalex_id": "https://openalex.org/W2148459868"
+    },
+    "verified_both": true
+  },
+  {
+    "key": "rossi2019horizontal",
+    "doi": "10.1109/CLOUD.2019.00061",
+    "crossref": {
+      "ok": true,
+      "type": "proceedings-article",
+      "title": "Horizontal and Vertical Scaling of Container-Based Applications Using Reinforcement Learning",
+      "authors": [
+        "Rossi, Fabiana",
+        "Nardelli, Matteo",
+        "Cardellini, Valeria"
+      ],
+      "container": "2019 IEEE 12th International Conference on Cloud Computing (CLOUD)",
+      "short_container": "",
+      "volume": "",
+      "issue": "",
+      "page": "329-338",
+      "year": 2019,
+      "doi": "10.1109/cloud.2019.00061"
+    },
+    "openalex": {
+      "ok": true,
+      "title": "Horizontal and Vertical Scaling of Container-Based Applications Using Reinforcement Learning",
+      "authors": [
+        "Fabiana Rossi",
+        "Matteo Nardelli",
+        "Valeria Cardellini"
+      ],
+      "venue": "IEEE ... International Conference on Cloud Computing",
+      "year": 2019,
+      "volume": null,
+      "issue": null,
+      "first_page": "329",
+      "last_page": "338",
+      "cited_by_count": 212,
+      "openalex_id": "https://openalex.org/W2970125901"
+    },
+    "verified_both": true
+  },
+  {
+    "key": "pannocchia2003disturbance",
+    "doi": "10.1002/aic.690490213",
+    "crossref": {
+      "ok": true,
+      "type": "journal-article",
+      "title": "Disturbance models for offset‐free model‐predictive control",
+      "authors": [
+        "Pannocchia, Gabriele",
+        "Rawlings, James B."
+      ],
+      "container": "AIChE Journal",
+      "short_container": "AIChE Journal",
+      "volume": "49",
+      "issue": "2",
+      "page": "426-437",
+      "year": 2003,
+      "doi": "10.1002/aic.690490213"
+    },
+    "openalex": {
+      "ok": true,
+      "title": "Disturbance models for offset‐free model‐predictive control",
+      "authors": [
+        "Gabriele Pannocchia",
+        "James B. Rawlings"
+      ],
+      "venue": "AIChE Journal",
+      "year": 2003,
+      "volume": "49",
+      "issue": "2",
+      "first_page": "426",
+      "last_page": "437",
+      "cited_by_count": 772,
+      "openalex_id": "https://openalex.org/W2005151817"
+    },
+    "verified_both": true
+  },
+  {
+    "key": "maeder2009linear",
+    "doi": "10.1016/j.automatica.2009.06.005",
+    "crossref": {
+      "ok": true,
+      "type": "journal-article",
+      "title": "Linear offset-free Model Predictive Control",
+      "authors": [
+        "Maeder, Urban",
+        "Borrelli, Francesco",
+        "Morari, Manfred"
+      ],
+      "container": "Automatica",
+      "short_container": "Automatica",
+      "volume": "45",
+      "issue": "10",
+      "page": "2214-2222",
+      "year": 2009,
+      "doi": "10.1016/j.automatica.2009.06.005"
+    },
+    "openalex": {
+      "ok": true,
+      "title": "Linear offset-free Model Predictive Control",
+      "authors": [
+        "Urban Maeder",
+        "Francesco Borrelli",
+        "Manfred Morari"
+      ],
+      "venue": "Automatica",
+      "year": 2009,
+      "volume": "45",
+      "issue": "10",
+      "first_page": "2214",
+      "last_page": "2222",
+      "cited_by_count": 452,
+      "openalex_id": "https://openalex.org/W4245770814"
+    },
+    "verified_both": true
+  },
+  {
+    "key": "normeyrico2008deadtime",
+    "doi": "10.1016/j.conengprac.2007.05.006",
+    "crossref": {
+      "ok": true,
+      "type": "journal-article",
+      "title": "Dead-time compensators: A survey",
+      "authors": [
+        "Normey-Rico, Julio E.",
+        "Camacho, Eduardo. F."
+      ],
+      "container": "Control Engineering Practice",
+      "short_container": "Control Engineering Practice",
+      "volume": "16",
+      "issue": "4",
+      "page": "407-428",
+      "year": 2008,
+      "doi": "10.1016/j.conengprac.2007.05.006"
+    },
+    "openalex": {
+      "ok": true,
+      "title": "Dead-time compensators: A survey",
+      "authors": [
+        "Julio E. Normey‐Rico",
+        "Eduardo F. Camacho"
+      ],
+      "venue": "Control Engineering Practice",
+      "year": 2007,
+      "volume": "16",
+      "issue": "4",
+      "first_page": "407",
+      "last_page": "428",
+      "cited_by_count": 304,
+      "openalex_id": "https://openalex.org/W2070715293"
+    },
+    "verified_both": true
+  },
+  {
+    "key": "schulman2017proximal",
+    "doi": "10.48550/arXiv.1707.06347",
+    "crossref": {
+      "ok": true,
+      "type": "preprint",
+      "title": "Proximal Policy Optimization Algorithms",
+      "authors": [
+        "Schulman, John",
+        "Wolski, Filip",
+        "Dhariwal, Prafulla",
+        "Radford, Alec",
+        "Klimov, Oleg"
+      ],
+      "container": "arXiv",
+      "short_container": "arXiv",
+      "volume": "",
+      "issue": "",
+      "page": "",
+      "year": 2017,
+      "doi": "10.48550/arxiv.1707.06347"
+    },
+    "openalex": {
+      "ok": true,
+      "title": "Proximal Policy Optimization Algorithms",
+      "authors": [
+        "John Schulman",
+        "Filip Wolski",
+        "Prafulla Dhariwal",
+        "Alec Radford",
+        "Oleg Klimov"
+      ],
+      "venue": "arXiv",
+      "year": 2017,
+      "volume": null,
+      "issue": null,
+      "first_page": null,
+      "last_page": null,
+      "cited_by_count": 43554,
+      "openalex_id": "https://openalex.org/W2736601468"
+    },
+    "verified_both": true
+  },
+  {
+    "key": "johannink2019residual",
+    "doi": "10.1109/ICRA.2019.8794127",
+    "crossref": {
+      "ok": true,
+      "type": "proceedings-article",
+      "title": "Residual Reinforcement Learning for Robot Control",
+      "authors": [
+        "Johannink, Tobias",
+        "Bahl, Shikhar",
+        "Nair, Ashvin",
+        "Luo, Jianlan",
+        "Kumar, Avinash",
+        "Loskyll, Matthias",
+        "Ojea, Juan Aparicio",
+        "Solowjow, Eugen",
+        "Levine, Sergey"
+      ],
+      "container": "2019 International Conference on Robotics and Automation (ICRA)",
+      "short_container": "",
+      "volume": "",
+      "issue": "",
+      "page": "6023-6029",
+      "year": 2019,
+      "doi": "10.1109/icra.2019.8794127"
+    },
+    "openalex": {
+      "ok": true,
+      "title": "Residual Reinforcement Learning for Robot Control",
+      "authors": [
+        "Tobias Johannink",
+        "Shikhar Bahl",
+        "Ashvin Nair",
+        "Jianlan Luo",
+        "Avinash Kumar",
+        "Matthias Loskyll",
+        "Juan Aparicio Ojea",
+        "Eugen Solowjow",
+        "Sergey Levine"
+      ],
+      "venue": "Proceedings - IEEE International Conference on Robotics and Automation/Proceedings",
+      "year": 2019,
+      "volume": null,
+      "issue": null,
+      "first_page": "6023",
+      "last_page": "6029",
+      "cited_by_count": 1024,
+      "openalex_id": "https://openalex.org/W2904746163"
+    },
+    "verified_both": true
+  },
+  {
+    "key": "ames2019control",
+    "doi": "10.23919/ECC.2019.8796030",
+    "crossref": {
+      "ok": true,
+      "type": "proceedings-article",
+      "title": "Control Barrier Functions: Theory and Applications",
+      "authors": [
+        "Ames, Aaron D.",
+        "Coogan, Samuel",
+        "Egerstedt, Magnus",
+        "Notomista, Gennaro",
+        "Sreenath, Koushil",
+        "Tabuada, Paulo"
+      ],
+      "container": "2019 18th European Control Conference (ECC)",
+      "short_container": "",
+      "volume": "",
+      "issue": "",
+      "page": "3420-3431",
+      "year": 2019,
+      "doi": "10.23919/ecc.2019.8796030"
+    },
+    "openalex": {
+      "ok": true,
+      "title": "Control Barrier Functions: Theory and Applications",
+      "authors": [
+        "Aaron D. Ames",
+        "Samuel Coogan",
+        "Magnus Egerstedt",
+        "Gennaro Notomista",
+        "Koushil Sreenath",
+        "Paulo Tabuada"
+      ],
+      "venue": "European Control Conference (ECC)",
+      "year": 2019,
+      "volume": null,
+      "issue": null,
+      "first_page": "3420",
+      "last_page": "3431",
+      "cited_by_count": 3626,
+      "openalex_id": "https://openalex.org/W2925329277"
+    },
+    "verified_both": true
+  },
+  {
+    "key": "mysore2021regularizing",
+    "doi": "10.1109/ICRA48506.2021.9561138",
+    "crossref": {
+      "ok": true,
+      "type": "proceedings-article",
+      "title": "Regularizing Action Policies for Smooth Control with Reinforcement Learning",
+      "authors": [
+        "Mysore, Siddharth",
+        "Mabsout, Bassel",
+        "Mancuso, Renato",
+        "Saenko, Kate"
+      ],
+      "container": "2021 IEEE International Conference on Robotics and Automation (ICRA)",
+      "short_container": "",
+      "volume": "",
+      "issue": "",
+      "page": "1810-1816",
+      "year": 2021,
+      "doi": "10.1109/icra48506.2021.9561138"
+    },
+    "openalex": {
+      "ok": true,
+      "title": "Regularizing Action Policies for Smooth Control with Reinforcement Learning",
+      "authors": [
+        "Siddharth Mysore",
+        "Bassel El Mabsout",
+        "Renato Mancuso",
+        "Kate Saenko"
+      ],
+      "venue": "Proceedings - IEEE International Conference on Robotics and Automation/Proceedings",
+      "year": 2021,
+      "volume": null,
+      "issue": null,
+      "first_page": "1810",
+      "last_page": "1816",
+      "cited_by_count": 226,
+      "openalex_id": "https://openalex.org/W3112544284"
+    },
+    "verified_both": true
+  },
+  {
+    "key": "han2025drmpc",
+    "doi": "10.1109/LRA.2025.3546106",
+    "crossref": {
+      "ok": true,
+      "type": "journal-article",
+      "title": "DR-MPC: Deep Residual Model Predictive Control for Real-World Social Navigation",
+      "authors": [
+        "Han, James R.",
+        "Thomas, Hugues",
+        "Zhang, Jian",
+        "Rhinehart, Nicholas",
+        "Barfoot, Timothy D."
+      ],
+      "container": "IEEE Robotics and Automation Letters",
+      "short_container": "IEEE Robot. Autom. Lett.",
+      "volume": "10",
+      "issue": "4",
+      "page": "4029-4036",
+      "year": 2025,
+      "doi": "10.1109/lra.2025.3546106"
+    },
+    "openalex": {
+      "ok": true,
+      "title": "DR-MPC: Deep Residual Model Predictive Control for Real-World Social Navigation",
+      "authors": [
+        "James R. Han",
+        "Hugues Thomas",
+        "Jian Zhang",
+        "Nicholas Rhinehart",
+        "Timothy D. Barfoot"
+      ],
+      "venue": "IEEE Robotics and Automation Letters",
+      "year": 2025,
+      "volume": "10",
+      "issue": "4",
+      "first_page": "4029",
+      "last_page": "4036",
+      "cited_by_count": 47,
+      "openalex_id": "https://openalex.org/W4407948601"
+    },
+    "verified_both": true
+  },
+  {
+    "key": "glasserman1992crn",
+    "doi": "10.1287/mnsc.38.6.884",
+    "crossref": {
+      "ok": true,
+      "type": "journal-article",
+      "title": "Some Guidelines and Guarantees for Common Random Numbers",
+      "authors": [
+        "Glasserman, Paul",
+        "Yao, David D."
+      ],
+      "container": "Management Science",
+      "short_container": "Management Science",
+      "volume": "38",
+      "issue": "6",
+      "page": "884-908",
+      "year": 1992,
+      "doi": "10.1287/mnsc.38.6.884"
+    },
+    "openalex": {
+      "ok": true,
+      "title": "Some Guidelines and Guarantees for Common Random Numbers",
+      "authors": [
+        "Paul Glasserman",
+        "David D. W. Yao"
+      ],
+      "venue": "Management Science",
+      "year": 1992,
+      "volume": "38",
+      "issue": "6",
+      "first_page": "884",
+      "last_page": "908",
+      "cited_by_count": 297,
+      "openalex_id": "https://openalex.org/W2171554447"
+    },
+    "verified_both": true
+  },
+  {
+    "key": "lecuyer2002object",
+    "doi": "10.1287/opre.50.6.1073.358",
+    "crossref": {
+      "ok": true,
+      "type": "journal-article",
+      "title": "An Object-Oriented Random-Number Package with Many Long Streams and Substreams",
+      "authors": [
+        "L'Ecuyer, Pierre",
+        "Simard, Richard",
+        "Chen, E. Jack",
+        "Kelton, W. David"
+      ],
+      "container": "Operations Research",
+      "short_container": "Operations Research",
+      "volume": "50",
+      "issue": "6",
+      "page": "1073-1075",
+      "year": 2002,
+      "doi": "10.1287/opre.50.6.1073.358"
+    },
+    "openalex": {
+      "ok": true,
+      "title": "An Object-Oriented Random-Number Package with Many Long Streams and Substreams",
+      "authors": [
+        "Pierre L’Ecuyer",
+        "Richard Simard",
+        "E. Jack Chen",
+        "W. David Kelton"
+      ],
+      "venue": "Operations Research",
+      "year": 2002,
+      "volume": "50",
+      "issue": "6",
+      "first_page": "1073",
+      "last_page": "1075",
+      "cited_by_count": 407,
+      "openalex_id": "https://openalex.org/W2142857718"
+    },
+    "verified_both": true
+  },
+  {
+    "key": "sargent2013verification",
+    "doi": "10.1057/jos.2012.20",
+    "crossref": {
+      "ok": true,
+      "type": "journal-article",
+      "title": "Verification and validation of simulation models",
+      "authors": [
+        "Sargent, R G"
+      ],
+      "container": "Journal of Simulation",
+      "short_container": "Journal of Simulation",
+      "volume": "7",
+      "issue": "1",
+      "page": "12-24",
+      "year": 2013,
+      "doi": "10.1057/jos.2012.20"
+    },
+    "openalex": {
+      "ok": true,
+      "title": "Verification and validation of simulation models",
+      "authors": [
+        "Robert G. Sargent"
+      ],
+      "venue": "Journal of Simulation",
+      "year": 2013,
+      "volume": "7",
+      "issue": "1",
+      "first_page": "12",
+      "last_page": "24",
+      "cited_by_count": 1809,
+      "openalex_id": "https://openalex.org/W2164768649"
+    },
+    "verified_both": true
+  },
+  {
+    "key": "law2017tutorial",
+    "doi": "10.1109/WSC.2017.8247814",
+    "crossref": {
+      "ok": true,
+      "type": "proceedings-article",
+      "title": "A tutorial on design of experiments for simulation modeling",
+      "authors": [
+        "Law, Averill M."
+      ],
+      "container": "2017 Winter Simulation Conference (WSC)",
+      "short_container": "",
+      "volume": "",
+      "issue": "",
+      "page": "550-564",
+      "year": 2017,
+      "doi": "10.1109/wsc.2017.8247814"
+    },
+    "openalex": {
+      "ok": true,
+      "title": "A tutorial on design of experiments for simulation modeling",
+      "authors": [
+        "Averill M. Law"
+      ],
+      "venue": "Winter Simulation Conference",
+      "year": 2017,
+      "volume": null,
+      "issue": null,
+      "first_page": "550",
+      "last_page": "564",
+      "cited_by_count": 33,
+      "openalex_id": "https://openalex.org/W4253661329"
+    },
+    "verified_both": true
+  },
+  {
+    "key": "saltelli2010variance",
+    "doi": "10.1016/j.cpc.2009.09.018",
+    "crossref": {
+      "ok": true,
+      "type": "journal-article",
+      "title": "Variance based sensitivity analysis of model output. Design and estimator for the total sensitivity index",
+      "authors": [
+        "Saltelli, Andrea",
+        "Annoni, Paola",
+        "Azzini, Ivano",
+        "Campolongo, Francesca",
+        "Ratto, Marco",
+        "Tarantola, Stefano"
+      ],
+      "container": "Computer Physics Communications",
+      "short_container": "Computer Physics Communications",
+      "volume": "181",
+      "issue": "2",
+      "page": "259-270",
+      "year": 2010,
+      "doi": "10.1016/j.cpc.2009.09.018"
+    },
+    "openalex": {
+      "ok": true,
+      "title": "Variance based sensitivity analysis of model output. Design and estimator for the total sensitivity index",
+      "authors": [
+        "Andrea Saltelli",
+        "Paola Annoni",
+        "Ivano Azzini",
+        "Francesca Campolongo",
+        "Marco Ratto",
+        "Stefano Tarantola"
+      ],
+      "venue": "Computer Physics Communications",
+      "year": 2009,
+      "volume": "181",
+      "issue": "2",
+      "first_page": "259",
+      "last_page": "270",
+      "cited_by_count": 4674,
+      "openalex_id": "https://openalex.org/W2088765131"
+    },
+    "verified_both": true
+  },
+  {
+    "key": "jansen1999analysis",
+    "doi": "10.1016/S0010-4655(98)00154-4",
+    "crossref": {
+      "ok": true,
+      "type": "journal-article",
+      "title": "Analysis of variance designs for model output",
+      "authors": [
+        "Jansen, Michiel J.W."
+      ],
+      "container": "Computer Physics Communications",
+      "short_container": "Computer Physics Communications",
+      "volume": "117",
+      "issue": "1-2",
+      "page": "35-43",
+      "year": 1999,
+      "doi": "10.1016/s0010-4655(98)00154-4"
+    },
+    "openalex": {
+      "ok": true,
+      "title": "Analysis of variance designs for model output",
+      "authors": [
+        "Michiel J. W. Jansen"
+      ],
+      "venue": "Computer Physics Communications",
+      "year": 1999,
+      "volume": "117",
+      "issue": "1-2",
+      "first_page": "35",
+      "last_page": "43",
+      "cited_by_count": 922,
+      "openalex_id": "https://openalex.org/W2006037565"
+    },
+    "verified_both": true
+  }
+]
