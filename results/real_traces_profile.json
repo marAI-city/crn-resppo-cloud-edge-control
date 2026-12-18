@@ -1,0 +1,89 @@
+{
+  "azure_2019_http": {
+    "n_days": 14,
+    "total_minutes": 20160,
+    "train_minutes": 10080,
+    "test_minutes": 10080,
+    "http_1min_train_min_med_max": [
+      105803.0,
+      137910.5,
+      213732.0
+    ],
+    "http_1min_test_min_med_max": [
+      109686.0,
+      136894.0,
+      772728.0
+    ],
+    "test_peak_to_trough": 7.04,
+    "dur_train_empirical": {
+      "p10_ms": 20.0,
+      "p25_ms": 70.0,
+      "p50_ms": 275.0,
+      "p75_ms": 287.0,
+      "p90_ms": 394.0,
+      "p95_ms": 402.0,
+      "p99_ms": 405.0,
+      "mean_ms": 215.56
+    },
+    "dur_test_empirical": {
+      "p10_ms": 20.0,
+      "p25_ms": 72.0,
+      "p50_ms": 276.0,
+      "p75_ms": 285.0,
+      "p90_ms": 394.0,
+      "p95_ms": 406.0,
+      "p99_ms": 419.0,
+      "mean_ms": 215.39
+    }
+  },
+  "nasa_http": {
+    "tag": "nasa1995",
+    "n_requests": 1891714,
+    "span_days": 27.56,
+    "counts_2s_med_p95_max": [
+      1.0,
+      5.0,
+      35.0
+    ],
+    "counts_10s_med_p95_max": [
+      6.0,
+      20.0,
+      83.0
+    ],
+    "counts_60s_med_p95_max": [
+      41.0,
+      108.0,
+      409.0
+    ],
+    "bytes_p50_p95_p99": [
+      4179,
+      84905,
+      297851
+    ]
+  },
+  "clarknet_http": {
+    "tag": "clarknet1995",
+    "n_requests": 1654882,
+    "span_days": 7.0,
+    "counts_2s_med_p95_max": [
+      5.0,
+      13.0,
+      48.0
+    ],
+    "counts_10s_med_p95_max": [
+      24.0,
+      58.0,
+      133.0
+    ],
+    "counts_60s_med_p95_max": [
+      151.0,
+      312.0,
+      523.0
+    ],
+    "bytes_p50_p95_p99": [
+      4282,
+      39166,
+      77093
+    ]
+  }
+}

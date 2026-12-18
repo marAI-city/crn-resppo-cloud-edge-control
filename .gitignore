@@ -7,8 +7,14 @@ venv/
 
 # Resume caches & scratch
 data/cache_8seed/
+data/cache_8seed_v2/
+data/cache_8seed_v3/
+data/cache_8seed_v4/
+data/cache_8seed_v5/
+data/raw_traces/
 results/figures/preview/
 WORK_CHECKPOINT.md
+ref_paper.pdf
 
 # LaTeX build intermediates
 *.aux

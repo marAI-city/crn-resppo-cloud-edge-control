@@ -1,0 +1,92 @@
+{
+  "queueing_theory": {
+    "MMC_c4_ErlangC": [
+      {
+        "rho": 0.3,
+        "Wq_theo_ms": 0.529,
+        "Wq_des_ms": 0.53,
+        "W_theo_ms": 40.529,
+        "W_des_ms": 40.59,
+        "rel_err_W_pct": 0.149,
+        "rel_err_Wq_pct": 0.111
+      },
+      {
+        "rho": 0.5,
+        "Wq_theo_ms": 3.478,
+        "Wq_des_ms": 3.468,
+        "W_theo_ms": 43.478,
+        "W_des_ms": 43.391,
+        "rel_err_W_pct": 0.201,
+        "rel_err_Wq_pct": 0.294
+      },
+      {
+        "rho": 0.7,
+        "Wq_theo_ms": 14.288,
+        "Wq_des_ms": 14.135,
+        "W_theo_ms": 54.288,
+        "W_des_ms": 54.058,
+        "rel_err_W_pct": 0.424,
+        "rel_err_Wq_pct": 1.076
+      },
+      {
+        "rho": 0.85,
+        "Wq_theo_ms": 45.954,
+        "Wq_des_ms": 46.748,
+        "W_theo_ms": 85.954,
+        "W_des_ms": 86.734,
+        "rel_err_W_pct": 0.906,
+        "rel_err_Wq_pct": 1.728
+      }
+    ],
+    "MG1_LogNormal_CV2_2_PK": [
+      {
+        "rho": 0.3,
+        "Wq_theo_ms": 25.714,
+        "Wq_des_ms": 25.758,
+        "W_theo_ms": 65.714,
+        "W_des_ms": 65.738,
+        "rel_err_W_pct": 0.037,
+        "rel_err_Wq_pct": 0.168
+      },
+      {
+        "rho": 0.5,
+        "Wq_theo_ms": 60.0,
+        "Wq_des_ms": 61.325,
+        "W_theo_ms": 100.0,
+        "W_des_ms": 101.292,
+        "rel_err_W_pct": 1.292,
+        "rel_err_Wq_pct": 2.208
+      },
+      {
+        "rho": 0.7,
+        "Wq_theo_ms": 140.0,
+        "Wq_des_ms": 142.862,
+        "W_theo_ms": 180.0,
+        "W_des_ms": 182.979,
+        "rel_err_W_pct": 1.655,
+        "rel_err_Wq_pct": 2.045
+      },
+      {
+        "rho": 0.85,
+        "Wq_theo_ms": 340.0,
+        "Wq_des_ms": 337.722,
+        "W_theo_ms": 380.0,
+        "W_des_ms": 377.569,
+        "rel_err_W_pct": 0.64,
+        "rel_err_Wq_pct": 0.67
+      }
+    ],
+    "max_rel_err_W_MMC_pct": 0.906,
+    "max_rel_err_W_MG1_pct": 1.655
+  },
+  "invariants": {
+    "I1_conservation_and_bounds_pass": true,
+    "I1_total_requests_checked": 76756,
+    "I2_cold_start_within_epoch_pass": true,
+    "I2_cold_start_cross_epoch_pass": true,
+    "I3_crn_bitwise_max_diff": 0.0,
+    "I3_crn_bitwise_pass": true,
+    "I4_outage_power_ratio": 0.25,
+    "I4_outage_power_pass": true
+  }
+}

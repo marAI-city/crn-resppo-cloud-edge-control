@@ -1,5 +1,5 @@
-- Request-level cloud-edge DES model driven by real Wikimedia hourly traffic traces
-- 3D delay-aligned RLS-MPC with innovation-gated residual PPO and asymmetric CBF
-- Substream-sync CRN cuts seed spread 4.18x under equal 20k simulator-call budgets
-- Beats linear MPC in all regimes and cuts power 18.1% at 92.7% SLA compliance
-- Runs in 1.68 ms/step on one CPU thread with CRN-controlled Sobol sensitivity guide
+- Queueing-verified DES driven by real Azure 2019, NASA, and ClarkNet HTTP traces.
+- Delay-aligned convex Economic RLS-MPC with innovation-gated residual PPO actor.
+- Ranks first across all six scenarios, beating Safe Economic MPC and 5x-budget PPO.
+- Transfers zero-shot to independent SimPy processor-sharing engine on 1:1 2s traffic.
+- Runs in 1.99 ms/step on one CPU thread with CRN-controlled Sobol sensitivity.

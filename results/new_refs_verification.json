@@ -1,0 +1,242 @@
+[
+  {
+    "key": "peng2027identifying",
+    "doi": "10.1016/j.simpat.2026.103362",
+    "status": "VERIFIED",
+    "title": "Identifying temporal-control semantics in clocked discrete-event simulators: Joint time-base interventions and boundary-aware observation",
+    "year": "2027",
+    "venue": "Simulation Modelling Practice and Theory",
+    "volume": "154",
+    "issue": "",
+    "page": "103362",
+    "authors": [
+      "Peng, Shichen",
+      "Zhang, Ziqing",
+      "Tang, Ruiqi",
+      "Gui, Yupeng",
+      "Li, Qiuyu",
+      "Cao, Zhengyang",
+      "Jing, Minge",
+      "Zeng, Xiaoyang",
+      "Fan, Yibo"
+    ]
+  },
+  {
+    "key": "shahrad2020serverless",
+    "doi": "10.48550/arXiv.2003.03423",
+    "status": "VERIFIED",
+    "title": "Serverless in the Wild: Characterizing and Optimizing the Serverless Workload at a Large Cloud Provider",
+    "year": "2020",
+    "venue": "arXiv",
+    "volume": "",
+    "issue": "",
+    "page": "",
+    "authors": [
+      "Shahrad, Mohammad",
+      "Fonseca, Rodrigo",
+      "Goiri, \u00cd\u00f1igo",
+      "Chaudhry, Gohar",
+      "Batum, Paul",
+      "Cooke, Jason",
+      "Laureano, Eduardo",
+      "Tresness, Colby",
+      "Russinovich, Mark",
+      "Bianchini, Ricardo"
+    ]
+  },
+  {
+    "key": "arlitt1997internet",
+    "doi": "10.1109/90.649565",
+    "status": "VERIFIED",
+    "title": "Internet Web servers: workload characterization and performance implications",
+    "year": "1997",
+    "venue": "IEEE/ACM Transactions on Networking",
+    "volume": "5",
+    "issue": "5",
+    "page": "631-645",
+    "authors": [
+      "Arlitt, M.F.",
+      "Williamson, C.L."
+    ]
+  },
+  {
+    "key": "harcholbalter2013performance",
+    "doi": "10.1017/CBO9781139226424",
+    "status": "VERIFIED",
+    "title": "Performance Modeling and Design of Computer Systems",
+    "year": "2013",
+    "venue": "",
+    "volume": "",
+    "issue": "",
+    "page": "",
+    "authors": [
+      "Harchol-Balter, Mor"
+    ]
+  },
+  {
+    "key": "rawlings2012economic",
+    "doi": "10.1109/CDC.2012.6425822",
+    "status": "VERIFIED",
+    "title": "Fundamentals of economic model predictive control",
+    "year": "2012",
+    "venue": "2012 IEEE 51st IEEE Conference on Decision and Control (CDC)",
+    "volume": "",
+    "issue": "",
+    "page": "3851-3861",
+    "authors": [
+      "Rawlings, James B.",
+      "Angeli, David",
+      "Bates, Cuyler N."
+    ]
+  },
+  {
+    "key": "ellis2014tutorial",
+    "doi": "10.1016/j.jprocont.2014.03.010",
+    "status": "VERIFIED",
+    "title": "A tutorial review of economic model predictive control methods",
+    "year": "2014",
+    "venue": "Journal of Process Control",
+    "volume": "24",
+    "issue": "8",
+    "page": "1156-1178",
+    "authors": [
+      "Ellis, Matthew",
+      "Durand, Helen",
+      "Christofides, Panagiotis D."
+    ]
+  },
+  {
+    "key": "qu2018autoscaling",
+    "doi": "10.1145/3148149",
+    "status": "VERIFIED",
+    "title": "Auto-Scaling Web Applications in Clouds",
+    "year": "2019",
+    "venue": "ACM Computing Surveys",
+    "volume": "51",
+    "issue": "4",
+    "page": "1-33",
+    "authors": [
+      "Qu, Chenhao",
+      "Calheiros, Rodrigo N.",
+      "Buyya, Rajkumar"
+    ]
+  },
+  {
+    "key": "brunke2022safe",
+    "doi": "10.1146/annurev-control-042920-020211",
+    "status": "VERIFIED",
+    "title": "Safe Learning in Robotics: From Learning-Based Control to Safe Reinforcement Learning",
+    "year": "2022",
+    "venue": "Annual Review of Control, Robotics, and Autonomous Systems",
+    "volume": "5",
+    "issue": "1",
+    "page": "411-444",
+    "authors": [
+      "Brunke, Lukas",
+      "Greeff, Melissa",
+      "Hall, Adam W.",
+      "Yuan, Zhaocong",
+      "Zhou, Siqi",
+      "Panerati, Jacopo",
+      "Schoellig, Angela P."
+    ]
+  },
+  {
+    "key": "hollmann2014family",
+    "doi": "10.1016/j.simpat.2014.07.003",
+    "status": "VERIFIED",
+    "title": "A family of simulation criteria to guide DEVS models validation rigorously, systematically and semi-automatically",
+    "year": "2014",
+    "venue": "Simulation Modelling Practice and Theory",
+    "volume": "49",
+    "issue": "",
+    "page": "1-26",
+    "authors": [
+      "Hollmann, Diego A.",
+      "Cristi\u00e1, Maximiliano",
+      "Frydman, Claudia"
+    ]
+  },
+  {
+    "key": "foures2016specification",
+    "doi": "10.1016/j.simpat.2016.03.002",
+    "status": "VERIFIED",
+    "title": "A new specification-based qualitative metric for simulation model validity",
+    "year": "2016",
+    "venue": "Simulation Modelling Practice and Theory",
+    "volume": "66",
+    "issue": "",
+    "page": "1-15",
+    "authors": [
+      "Foures, D.",
+      "Albert, V.",
+      "Nketsa, A."
+    ]
+  },
+  {
+    "key": "fachada2017model",
+    "doi": "10.1016/j.simpat.2016.12.013",
+    "status": "VERIFIED",
+    "title": "Model-independent comparison of simulation output",
+    "year": "2017",
+    "venue": "Simulation Modelling Practice and Theory",
+    "volume": "72",
+    "issue": "",
+    "page": "131-149",
+    "authors": [
+      "Fachada, Nuno",
+      "Lopes, Vitor V.",
+      "Martins, Rui C.",
+      "Rosa, Agostinho C."
+    ]
+  },
+  {
+    "key": "durst2022novel",
+    "doi": "10.1016/j.simpat.2022.102515",
+    "status": "VERIFIED",
+    "title": "A novel framework for verification and validation of simulations of autonomous robots",
+    "year": "2022",
+    "venue": "Simulation Modelling Practice and Theory",
+    "volume": "117",
+    "issue": "",
+    "page": "102515",
+    "authors": [
+      "Durst, Phillip J.",
+      "McInnis, David",
+      "Davis, Jeremy",
+      "Goodin, Christopher T."
+    ]
+  },
+  {
+    "key": "xie2025modular",
+    "doi": "10.1016/j.simpat.2025.103136",
+    "status": "VERIFIED",
+    "title": "A modular configuration-based rapid verification and validation framework combining analytical and simulation methods for intelligent manufacturing systems",
+    "year": "2025",
+    "venue": "Simulation Modelling Practice and Theory",
+    "volume": "142",
+    "issue": "",
+    "page": "103136",
+    "authors": [
+      "Xie, Shulian",
+      "Zhang, Weimin",
+      "Shen, Mulin",
+      "Xue, Feng"
+    ]
+  },
+  {
+    "key": "olsen2019increasing",
+    "doi": "10.1109/TR.2018.2850315",
+    "status": "VERIFIED",
+    "title": "Increasing Validity of Simulation Models Through Metamorphic Testing",
+    "year": "2019",
+    "venue": "IEEE Transactions on Reliability",
+    "volume": "68",
+    "issue": "1",
+    "page": "91-108",
+    "authors": [
+      "Olsen, Megan",
+      "Raunak, Mohammad"
+    ]
+  }
+]

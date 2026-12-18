@@ -1,0 +1,156 @@
+{
+  "simpy_version": "4.1.2",
+  "simpy_cross_engine": {
+    "Threshold_HPA": {
+      "C1_ClarkNet_1x_Return": -2376.19,
+      "C1_SLA_pct": 82.4,
+      "C1_Power": 1.488,
+      "C2_ClarkNet_Outage_Return": -390.44,
+      "C2_SLA_pct": 86.86,
+      "C2_Power": 1.657,
+      "Mean_SimPy_Return": -1383.31,
+      "SD_tr": 0.0
+    },
+    "PID": {
+      "C1_ClarkNet_1x_Return": -296.23,
+      "C1_SLA_pct": 92.06,
+      "C1_Power": 1.832,
+      "C2_ClarkNet_Outage_Return": -288.73,
+      "C2_SLA_pct": 90.13,
+      "C2_Power": 1.878,
+      "Mean_SimPy_Return": -292.48,
+      "SD_tr": 0.0
+    },
+    "Smooth_MPC": {
+      "C1_ClarkNet_1x_Return": -167.99,
+      "C1_SLA_pct": 98.67,
+      "C1_Power": 1.891,
+      "C2_ClarkNet_Outage_Return": -256.71,
+      "C2_SLA_pct": 90.98,
+      "C2_Power": 1.791,
+      "Mean_SimPy_Return": -212.35,
+      "SD_tr": 0.0
+    },
+    "Economic_MPC": {
+      "C1_ClarkNet_1x_Return": -190.88,
+      "C1_SLA_pct": 93.39,
+      "C1_Power": 1.365,
+      "C2_ClarkNet_Outage_Return": -620.37,
+      "C2_SLA_pct": 86.15,
+      "C2_Power": 1.659,
+      "Mean_SimPy_Return": -405.62,
+      "SD_tr": 0.0
+    },
+    "Safe_Economic_MPC": {
+      "C1_ClarkNet_1x_Return": -153.33,
+      "C1_SLA_pct": 96.86,
+      "C1_Power": 1.466,
+      "C2_ClarkNet_Outage_Return": -269.51,
+      "C2_SLA_pct": 88.42,
+      "C2_Power": 1.658,
+      "Mean_SimPy_Return": -211.42,
+      "SD_tr": 0.0
+    },
+    "FS_PPO_20k": {
+      "C1_ClarkNet_1x_Return": -172.07,
+      "C1_SLA_pct": 99.15,
+      "C1_Power": 1.894,
+      "C2_ClarkNet_Outage_Return": -643.45,
+      "C2_SLA_pct": 81.49,
+      "C2_Power": 1.806,
+      "Mean_SimPy_Return": -407.76,
+      "SD_tr": 115.5
+    },
+    "FS_PPO_100k": {
+      "C1_ClarkNet_1x_Return": -155.68,
+      "C1_SLA_pct": 98.7,
+      "C1_Power": 1.64,
+      "C2_ClarkNet_Outage_Return": -536.64,
+      "C2_SLA_pct": 80.42,
+      "C2_Power": 1.733,
+      "Mean_SimPy_Return": -346.16,
+      "SD_tr": 104.66
+    },
+    "Std_ResPPO_20k": {
+      "C1_ClarkNet_1x_Return": -154.65,
+      "C1_SLA_pct": 96.73,
+      "C1_Power": 1.468,
+      "C2_ClarkNet_Outage_Return": -252.46,
+      "C2_SLA_pct": 89.92,
+      "C2_Power": 1.683,
+      "Mean_SimPy_Return": -203.56,
+      "SD_tr": 13.33
+    },
+    "CRN_ResPPO_20k": {
+      "C1_ClarkNet_1x_Return": -157.15,
+      "C1_SLA_pct": 96.42,
+      "C1_Power": 1.453,
+      "C2_ClarkNet_Outage_Return": -253.56,
+      "C2_SLA_pct": 90.34,
+      "C2_Power": 1.689,
+      "Mean_SimPy_Return": -205.35,
+      "SD_tr": 14.35
+    }
+  },
+  "simpy_wilcoxon_vs_crn": {
+    "Threshold_HPA": {
+      "delta": 1177.96,
+      "p": 6.103515625e-05
+    },
+    "PID": {
+      "delta": 87.13,
+      "p": 6.103515625e-05
+    },
+    "Smooth_MPC": {
+      "delta": 7.0,
+      "p": 0.22930908203125
+    },
+    "Economic_MPC": {
+      "delta": 200.27,
+      "p": 6.103515625e-05
+    },
+    "Safe_Economic_MPC": {
+      "delta": 6.07,
+      "p": 0.1353759765625
+    },
+    "FS_PPO_20k": {
+      "delta": 202.41,
+      "p": 6.103515625e-05
+    },
+    "FS_PPO_100k": {
+      "delta": 140.81,
+      "p": 6.103515625e-05
+    },
+    "Std_ResPPO_20k": {
+      "delta": -1.79,
+      "p": 0.33026123046875
+    }
+  },
+  "coldstart_sensitivity": {
+    "tboot_0.5s": {
+      "Smooth_MPC": -322.68,
+      "Economic_MPC": -264.63,
+      "Safe_Economic_MPC": -261.21,
+      "FS_PPO_100k": -224.38,
+      "Std_ResPPO_20k": -245.86,
+      "CRN_ResPPO_20k": -244.83
+    },
+    "tboot_1.0s": {
+      "Smooth_MPC": -326.23,
+      "Economic_MPC": -269.08,
+      "Safe_Economic_MPC": -261.25,
+      "FS_PPO_100k": -225.82,
+      "Std_ResPPO_20k": -247.23,
+      "CRN_ResPPO_20k": -244.97
+    },
+    "tboot_2.0s": {
+      "Smooth_MPC": -331.02,
+      "Economic_MPC": -281.9,
+      "Safe_Economic_MPC": -260.83,
+      "FS_PPO_100k": -229.43,
+      "Std_ResPPO_20k": -258.6,
+      "CRN_ResPPO_20k": -255.67
+    }
+  },
+  "elapsed_sec": 195.56
+}

@@ -1,17 +1,21 @@
-"""Request-Level Discrete-Event Cloud-Edge Simulator (heapq DES)
-driven by authentic Wikimedia Foundation Nov 2024 hourly production traces.
+"""Request-Level Event-Driven Cloud-Edge Discrete-Event Simulator (DES).
 
-Physical elements modeled via event-driven priority queue (heapq):
-1. Non-homogeneous Poisson request arrivals scaled by real Wikimedia hourly traces
-   (en.wikipedia.org for train/S1-S4; ja.wikipedia.org for S5 external cross-workload transfer).
-2. Heavy-tailed Pareto service demand distribution (alpha=2.6 nominal, 1.75 under flash crowds).
-3. Multi-server FIFO queues at Edge (N_edge CPU cores with DVFS frequency f_edge and cubic
-   dynamic power P_edge = 0.20 + 0.55 * f_edge^3) and Cloud (integer replicas C_cloud in [2..10]
-   with linear power/cost 0.14 * C_cloud and explicit container cold-start boot delay events).
-4. Cross-epoch queue backlog persistence (unfinished requests carry over cleanly between steps).
-5. Per-step substream RNG synchronization (sync_crn=True) for exact CRN variance reduction.
-6. Physically grounded one-sided SLA objective (w* = 0.90, L_95 <= 145 ms) + direct cluster
-   energy/replica cost + actuator thrashing penalty.
+Driven by authentic, peer-reviewed public high-resolution workload traces:
+1. Primary (Train Days 1-7 / Held-out Test Days 8-14):
+   Microsoft Azure Functions Dataset 2019 (HTTP triggers, Shahrad et al., USENIX ATC 2020)
+   - 1-minute resolution HTTP invocation counts (20,160 real minutes, 2.81B invocations)
+   - Empirical count-weighted HTTP function execution duration CDFs (strictly separated train vs test!)
+2. External Non-Azure Cross-Domain Transfer (S5):
+   NASA KSC HTTP Access Log (Jul 1995, Arlitt & Williamson 1997, 1-second timestamps -> 10s real bins)
+   - Empirical HTTP response-byte-scaled service-time CDF
+
+Physical cluster features:
+- Priority-queue (heapq) request-level event timeline (ARRIVAL + REPLICA_READY events)
+- Multi-server FIFO G/G/c queues with continuous cross-epoch backlog persistence
+- Active-core-scaled cubic edge CMOS DVFS power: P_edge = c_edge * (0.20 + 0.55 * f_edge^3)
+- Integer cloud container replicas {2..10} with cold-start boot delay (t_boot = 1.0 s)
+- Physically grounded one-sided SLA-versus-cost operational objective (w* = 0.90, L* = 145 ms)
+- Per-epoch substream-synchronized RNG for exact Glasserman-Yao CRN variance reduction
 """
 
 from __future__ import annotations
@@ -20,56 +24,77 @@ from dataclasses import dataclass
 import heapq
 from pathlib import Path
 import numpy as np
-import pandas as pd
 
-ROOT = Path(__file__).resolve().parents[2]
-DATA_DIR = ROOT / "data"
+DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 
-TARGET_SLA = 0.90          # One-sided SLA target: >= 90% requests within 145 ms
-SLA_LATENCY_MS = 145.0     # Aligned latency deadline (ms)
-ACTION_DIM = 4             # [edge_dvfs, cloud_replicas, edge_offload, tail_admission]
-STATE_DIM = 14             # Normalized controller observation vector (incl. util derivatives)
+STATE_DIM = 14
+ACTION_DIM = 4
+TARGET_SLA = 0.90
+SLA_LATENCY_MS = 145.0
 
-# Hardware discrete grids for realistic quantized deployment (S4)
 DVFS_PSTATES = np.array([0.50, 0.775, 1.05, 1.325, 1.60], dtype=np.float64)
 REPLICA_MIN, REPLICA_MAX = 2, 10
 
 
 @dataclass
 class DESTelemetry:
-    """Exact per-epoch empirical telemetry collected from request-level DES."""
     step_idx: int
-    sla_rate: float           # Fraction of arriving requests meeting <= 145 ms (and not shed)
-    p95_ms: float             # Empirical 95th percentile end-to-end latency (ms)
-    p99_ms: float             # Empirical 99th percentile end-to-end latency (ms)
-    mean_ms: float            # Mean end-to-end latency (ms)
-    power_edge: float         # Physical edge power: 0.20 + 0.55 * f_edge^3
-    power_cloud: float        # Physical cloud replica cost: 0.14 * C_cloud
-    power_total: float        # Total normalized cluster power/cost
-    edge_util: float          # Empirical edge server utilization in [0, 1]
-    cloud_util: float         # Empirical cloud server utilization in [0, 1]
-    shed_rate: float          # Fraction of requests shed by admission gate
-    active_replicas: int      # Effective active cloud replicas at end of epoch
-    n_requests: int           # Total simulated requests in this epoch
+    sla_rate: float
+    p95_ms: float
+    p99_ms: float
+    mean_ms: float
+    power_edge: float
+    power_cloud: float
+    power_total: float
+    edge_util: float
+    cloud_util: float
+    shed_rate: float
+    active_replicas: int
+    n_requests: int
+    edge_cores_ratio: float = 1.0
 
 
-def load_trace(name: str = "enwiki") -> np.ndarray:
-    """Load authentic 720-hour Wikimedia traffic trace normalized by its training-split median."""
-    fname = "real_trace_enwiki_202411.csv" if name == "enwiki" else "real_trace_jawiki_202411.csv"
-    df = pd.read_csv(DATA_DIR / fname)
-    views = df["views"].to_numpy(dtype=np.float64)
-    # Normalize strictly using Days 1-14 (hours 0..335) median for enwiki (zero test leakage)
-    ref_med = float(np.median(views[:336])) if name == "enwiki" else float(np.median(views))
-    return views / ref_med
+def load_real_traces() -> dict[str, np.ndarray]:
+    """Load authentic preprocessed Azure 2019 HTTP, NASA 1995 HTTP, and ClarkNet 1995 HTTP traces."""
+    az = np.load(DATA_DIR / "azure2019_http_processed.npz")
+    nasa = np.load(DATA_DIR / "nasa1995_http_processed.npz")
+    clark = np.load(DATA_DIR / "clarknet1995_http_processed.npz")
+
+    http_1min = az["http_1min"].astype(np.float64)
+    train_mins = int(az["train_mins"])
+    med_tr = float(np.median(http_1min[:train_mins]))
+    az_norm = http_1min / max(1.0, med_tr)
+
+    # Scale empirical Azure HTTP durations (mean ~215.5 ms on baseline vCPU) to edge compute units
+    # (mean 36.0 ms at 1.0x normalized speed, preserving exact empirical Azure CDF skewness & quantiles!)
+    dur_q_train_raw = az["dur_q_train_s"].astype(np.float64)
+    dur_q_test_raw = az["dur_q_test_s"].astype(np.float64)
+    scale_dur = 0.036 / max(1e-6, float(np.mean(dur_q_train_raw)))
+    dur_q_train = dur_q_train_raw * scale_dur
+    dur_q_test = dur_q_test_raw * scale_dur
+
+    # NASA & ClarkNet empirical response-byte-proportional service-time CDFs (log-compressed payload work + fixed parse)
+    def _bytes_to_work_cdf(bq: np.ndarray) -> np.ndarray:
+        # Realistic web-request service work: fixed protocol/auth base + payload-proportional serialization
+        w = 0.014 + 0.022 * (np.log1p(bq) / max(1.0, float(np.mean(np.log1p(bq)))))
+        return np.clip(w, 0.008, 0.35)
+
+    return {
+        "azure_train_1min": az_norm[:train_mins].copy(),
+        "azure_test_1min": az_norm[train_mins:].copy(),
+        "dur_q_train": dur_q_train,
+        "dur_q_test": dur_q_test,
+        "nasa_10s": nasa["counts_10s"].astype(np.float64),
+        "nasa_60s": nasa["counts_60s"].astype(np.float64),
+        "nasa_dur_q": _bytes_to_work_cdf(nasa["bytes_q"].astype(np.float64)),
+        "clark_2s": clark["counts_2s"].astype(np.float64),
+        "clark_10s": clark["counts_10s"].astype(np.float64),
+        "clark_dur_q": _bytes_to_work_cdf(clark["bytes_q"].astype(np.float64)),
+    }
 
 
 def decode_actuators(u: np.ndarray, quantize_hw: bool = False) -> tuple[float, int, float, float]:
-    """Map normalized u in [-1, 1]^4 to physical infrastructure controls:
-    - f_edge in [0.50, 1.60] (or 5 discrete P-states if quantize_hw=True)
-    - c_cloud integer replicas in {2, ..., 10} (always integer in DES!)
-    - p_edge offload probability in [0.15, 0.85] (10% steps if quantize_hw=True)
-    - shed_thresh tail admission aggressiveness in [0.0, 1.0] (20% steps if quantize_hw=True)
-    """
+    """Map normalized u in [-1, 1]^4 to physical infrastructure controls."""
     uc = np.clip(np.asarray(u, dtype=np.float64), -1.0, 1.0)
     f_edge = 1.05 + 0.55 * float(uc[0])
     c_cont = 6.0 + 4.0 * float(uc[1])
@@ -91,24 +116,14 @@ def compute_step_reward(
     u: np.ndarray,
     prev_u: np.ndarray,
 ) -> dict[str, float]:
-    """Physically grounded one-sided operational objective:
-    1. One-sided SLA violation penalty (0 penalty when sla_rate >= TARGET_SLA = 0.90)
-    2. Direct physical cluster power/replica cost (naturally curbs over-provisioning)
-    3. Aligned P95 tail-latency excess penalty above 145 ms deadline
-    4. Actuator thrashing penalty ||u_k - u_{k-1}||_2^2
-    """
+    """Physically grounded one-sided operational objective."""
     sla_shortfall = max(0.0, TARGET_SLA - tel.sla_rate)
     r_sla = -6.0 * sla_shortfall - 28.0 * (sla_shortfall ** 2)
-
     r_cost = -1.35 * tel.power_total
-
     tail_excess = max(0.0, (tel.p95_ms - SLA_LATENCY_MS) / 100.0)
     r_tail = -1.2 * tail_excess - 2.5 * (tail_excess ** 2)
-
     du = np.asarray(u, dtype=np.float64) - np.asarray(prev_u, dtype=np.float64)
-    # Realistic container/DVFS actuator thrashing cost (penalizes violent step-to-step oscillation)
     r_smooth = -1.60 * float(np.dot(du, du))
-
     r_total = r_sla + r_cost + r_tail + r_smooth
     return {
         "r_total": float(r_total),
@@ -128,12 +143,11 @@ def build_state_vector(
     d_edge_util: float = 0.0,
     d_cloud_util: float = 0.0,
 ) -> np.ndarray:
-    """14D normalized state vector shared across all RL controllers."""
     if tel is None:
         return np.zeros(STATE_DIM, dtype=np.float64)
     sla_err = tel.sla_rate - TARGET_SLA
-    p95_norm = np.clip((tel.p95_ms - SLA_LATENCY_MS) / 100.0, -1.5, 3.0)
-    pwr_norm = np.clip((tel.power_total - 1.50) / 1.0, -1.5, 2.5)
+    p95_norm = np.clip((tel.p95_ms - SLA_LATENCY_MS) / 100.0, -1.5, 2.5)
+    pwr_norm = np.clip((tel.power_total - 1.65) / 1.5, -1.5, 2.0)
     return np.array([
         np.clip(sla_err * 3.0, -2.0, 1.5),
         np.clip(sla_ema * 3.0, -2.0, 1.5),
@@ -153,13 +167,7 @@ def build_state_vector(
 
 
 class CloudEdgeDESPlant:
-    """Event-driven heapq Discrete-Event Simulator (DES) for a two-tier Cloud-Edge cluster.
-
-    Each control step simulates a continuous epoch of duration `epoch_sec` seconds
-    (default 10.0 s at ~22 req/s nominal => ~220 individual requests per control epoch).
-    Pending server busy times (residual queueing backlogs) and booting containers
-    carry across epochs continuously.
-    """
+    """Request-level heapq Discrete-Event Simulator (DES) driven by empirical service-time CDFs."""
 
     def __init__(
         self,
@@ -170,6 +178,7 @@ class CloudEdgeDESPlant:
         cold_start_sec: float = 1.0,
         sync_crn: bool = False,
         quantize_hw: bool = False,
+        dur_cdf_table: np.ndarray | None = None,
     ) -> None:
         self.base_seed = int(seed)
         self.epoch_sec = float(epoch_sec)
@@ -178,6 +187,7 @@ class CloudEdgeDESPlant:
         self.cold_start_sec = float(cold_start_sec)
         self.sync_crn = bool(sync_crn)
         self.quantize_hw = bool(quantize_hw)
+        self.dur_cdf_table = None if dur_cdf_table is None else np.asarray(dur_cdf_table, dtype=np.float64)
         self.reset(seed)
 
     def reset(self, seed: int | None = None) -> None:
@@ -185,16 +195,13 @@ class CloudEdgeDESPlant:
             self.base_seed = int(seed)
         self.rng = np.random.default_rng(self.base_seed)
         self.t_now = 0.0
-        # Server free-time min-heaps (exact multi-server FIFO G/G/c queues)
         self.edge_free_times = [0.0] * self.n_edge_cores_nom
         self.active_replicas = 5
         self.cloud_free_times = [0.0] * self.active_replicas
-        # Scheduled cold-start container boot completions (ready_time)
         self.booting_replicas: list[float] = []
 
     def _step_rng(self, step_idx: int) -> np.random.Generator:
         if self.sync_crn:
-            # Deterministic per-epoch substream for exact Glasserman & Yao CRN pairing
             ss = np.random.SeedSequence([self.base_seed, int(step_idx) + 1, 7919])
             return np.random.default_rng(ss)
         return self.rng
@@ -204,9 +211,10 @@ class CloudEdgeDESPlant:
         step_idx: int,
         load_mult: float,
         u: np.ndarray,
-        pareto_alpha: float = 2.6,
+        job_scale: float = 1.0,
         edge_cores_mult: float = 1.0,
         cloud_wan_ms: float = 42.0,
+        pareto_alpha: float | None = None,
     ) -> DESTelemetry:
         rng = self._step_rng(step_idx)
         f_edge, target_replicas, p_edge, shed_ctrl = decode_actuators(u, quantize_hw=self.quantize_hw)
@@ -214,7 +222,7 @@ class CloudEdgeDESPlant:
         t_start = self.t_now
         t_end = t_start + self.epoch_sec
 
-        # 1. Adjust active edge cores (e.g. 50% node outage drops 4 cores -> 2 cores)
+        # 1. Adjust active edge cores
         n_edge_active = max(1, int(round(self.n_edge_cores_nom * edge_cores_mult)))
         if len(self.edge_free_times) > n_edge_active:
             self.edge_free_times = sorted(self.edge_free_times)[:n_edge_active]
@@ -222,8 +230,7 @@ class CloudEdgeDESPlant:
             self.edge_free_times.extend([t_start] * (n_edge_active - len(self.edge_free_times)))
         heapq.heapify(self.edge_free_times)
 
-        # 2. Reconcile cloud integer replicas with realistic container cold-start delay
-        # First bring online any containers that already finished booting before t_start
+        # 2. Reconcile cloud integer replicas with container cold-start delay
         still_booting = []
         for rt in self.booting_replicas:
             if rt <= t_start:
@@ -234,12 +241,9 @@ class CloudEdgeDESPlant:
 
         total_planned = len(self.cloud_free_times) + len(self.booting_replicas)
         if target_replicas > total_planned:
-            # Scale UP: new containers incur cold_start_sec boot delay
-            n_add = target_replicas - total_planned
-            for _ in range(n_add):
+            for _ in range(target_replicas - total_planned):
                 self.booting_replicas.append(t_start + self.cold_start_sec)
         elif target_replicas < total_planned:
-            # Scale DOWN: cancel pending boots first, then gracefully retire soonest-free replicas
             n_rem = total_planned - target_replicas
             while n_rem > 0 and self.booting_replicas:
                 self.booting_replicas.pop()
@@ -249,47 +253,44 @@ class CloudEdgeDESPlant:
                 self.cloud_free_times = sorted(self.cloud_free_times)[-keep:]
                 heapq.heapify(self.cloud_free_times)
 
-        # 3. Generate exact Poisson arrival event list + Pareto job demands using CRN-aligned draws
+        # 3. CRN-monotone Poisson arrival times + empirical service-time inverse-CDF sampling
         lam = max(2.0, self.base_arrival_rate * float(load_mult))
-        # Generate inter-arrival times via inverse CDF (monotone in U for maximal CRN correlation)
         n_max = int(lam * self.epoch_sec * 2.5) + 64
         u_arr = np.clip(rng.random(n_max), 1e-12, 1.0 - 1e-12)
-        inter_arr = -np.log(u_arr) / lam
-        arr_times = t_start + np.cumsum(inter_arr)
+        arr_times = t_start + np.cumsum(-np.log(u_arr) / lam)
         arr_times = arr_times[arr_times < t_end]
         n_req = len(arr_times)
 
-        # Synchronized draws for job size (Pareto inverse CDF) and routing decision
         u_job = np.clip(rng.random(max(1, n_req)), 1e-12, 1.0 - 1e-12)
         u_route = rng.random(max(1, n_req))
 
-        # Pareto service work in normalized compute units:
-        # At alpha=2.6, mean work = 0.022 * 2.6/1.6 = 0.0358 s (~31 ms on 1.15x edge core, ~39 ms on cloud)
-        # Nominal edge RTT 8 ms -> ~39 ms total; cloud WAN 42 ms -> ~81 ms total (cleanly inside 145 ms SLA
-        # when lightly loaded, crossing 145 ms realistically under FIFO queueing, bursts, and outages!)
-        work_units = 0.022 * (u_job ** (-1.0 / pareto_alpha))
-        work_units = np.minimum(work_units, 0.38)  # Cap extreme straggler at 380 ms compute work
+        if self.dur_cdf_table is not None and pareto_alpha is None:
+            # Monotone empirical inverse-CDF from authentic Azure 2019 / NASA / ClarkNet duration distributions
+            idx_f = u_job * (len(self.dur_cdf_table) - 1)
+            idx_lo = np.floor(idx_f).astype(np.int64)
+            idx_hi = np.minimum(idx_lo + 1, len(self.dur_cdf_table) - 1)
+            frac = idx_f - idx_lo
+            work_units = (self.dur_cdf_table[idx_lo] * (1.0 - frac) + self.dur_cdf_table[idx_hi] * frac) * float(job_scale)
+            work_units = np.minimum(work_units, 0.38)
+        else:
+            alpha = 2.6 if pareto_alpha is None else float(pareto_alpha)
+            work_units = np.minimum(0.38, 0.022 * (u_job ** (-1.0 / alpha)) * float(job_scale))
 
-        # Build heapq event timeline combining ARRIVAL (type=1) and REPLICA_READY (type=0)
+        # Build heapq event timeline: REPLICA_READY (type=0) precedes simultaneous ARRIVAL (type=1)
         events: list[tuple[float, int, int]] = []
         for rt in self.booting_replicas:
             if rt < t_end:
                 heapq.heappush(events, (rt, 0, -1))
         for i in range(n_req):
             heapq.heappush(events, (float(arr_times[i]), 1, i))
-
-        # Remove booting replicas that will activate inside this epoch from pending list
         self.booting_replicas = [rt for rt in self.booting_replicas if rt >= t_end]
 
-        # Processing speed per core / replica (calibrated so nominal load=1.0x gives ~68% util at u=0)
-        edge_rate = 1.15 * f_edge       # Scales with DVFS frequency f_edge in [0.50, 1.60]
-        cloud_rate = 0.90               # Fixed vCPU speed per integer container replica (2..10)
-        edge_net_s = 0.008              # 8 ms edge RTT
+        edge_rate = 1.15 * f_edge
+        cloud_rate = 0.90
+        edge_net_s = 0.008
         cloud_net_s = cloud_wan_ms / 1000.0
-
-        # Adaptive straggler admission/rerouting threshold controlled by shed_ctrl in [0, 1]
-        divert_q_s = 0.095 - 0.055 * shed_ctrl  # 95 ms down to 40 ms edge queue diversion trigger
-        drop_q_s = 0.240 - 0.115 * shed_ctrl    # 240 ms down to 125 ms hard overload shed trigger
+        divert_q_s = 0.095 - 0.055 * shed_ctrl
+        drop_q_s = 0.240 - 0.115 * shed_ctrl
 
         latencies_ms = np.empty(n_req, dtype=np.float64)
         sla_ok = np.zeros(n_req, dtype=np.float64)
@@ -300,46 +301,38 @@ class CloudEdgeDESPlant:
         while events:
             t_ev, ev_type, idx = heapq.heappop(events)
             if ev_type == 0:
-                # REPLICA_READY: newly booted cloud container enters FIFO pool
                 heapq.heappush(self.cloud_free_times, t_ev)
                 continue
 
             w_i = float(work_units[idx])
             to_edge = float(u_route[idx]) < p_edge
-
-            # Peek earliest server availability at both tiers
             e_wait = max(0.0, self.edge_free_times[0] - t_ev)
             c_wait = max(0.0, self.cloud_free_times[0] - t_ev)
 
-            # Straggler-aware tier diversion: only stateless subset (35%) can spill from an overloaded edge
-            # to remote cloud after ingress routing, incurring a realistic 18 ms redirect/serialization hop
             if to_edge and shed_ctrl > 0.05 and e_wait > divert_q_s and (c_wait + cloud_net_s + 0.018) < (e_wait + edge_net_s) and (idx % 3 == 0):
                 to_edge = False
                 cloud_net_eff = cloud_net_s + 0.018
             else:
                 cloud_net_eff = cloud_net_s
 
-            # Admission shedding only under severe predicted overload
             pred_wait = e_wait if to_edge else c_wait
             if shed_ctrl > 0.10 and pred_wait > drop_q_s:
                 n_shed += 1
-                latencies_ms[idx] = SLA_LATENCY_MS * 1.45  # Shed request counts as SLA miss (210 ms equiv)
+                latencies_ms[idx] = SLA_LATENCY_MS * 1.45
                 sla_ok[idx] = 0.0
                 continue
 
             if to_edge:
                 free_t = heapq.heappop(self.edge_free_times)
                 start_t = t_ev if t_ev > free_t else free_t
-                serv_t = w_i / edge_rate
-                fin_t = start_t + serv_t
+                fin_t = start_t + w_i / edge_rate
                 heapq.heappush(self.edge_free_times, fin_t)
                 lat_ms = (fin_t - t_ev + edge_net_s) * 1000.0
                 edge_busy_s += min(t_end, fin_t) - max(t_start, start_t)
             else:
                 free_t = heapq.heappop(self.cloud_free_times)
                 start_t = t_ev if t_ev > free_t else free_t
-                serv_t = w_i / cloud_rate
-                fin_t = start_t + serv_t
+                fin_t = start_t + w_i / cloud_rate
                 heapq.heappush(self.cloud_free_times, fin_t)
                 lat_ms = (fin_t - t_ev + cloud_net_eff) * 1000.0
                 cloud_busy_s += min(t_end, fin_t) - max(t_start, start_t)
@@ -349,16 +342,15 @@ class CloudEdgeDESPlant:
                 sla_ok[idx] = 1.0
 
         self.t_now = t_end
-        # Cap residual carryover backlog at 0.6s to keep unstable baselines finite
         self.edge_free_times = [min(ft, t_end + 0.6) for ft in self.edge_free_times]
         self.cloud_free_times = [min(ft, t_end + 0.6) for ft in self.cloud_free_times]
         heapq.heapify(self.edge_free_times)
         heapq.heapify(self.cloud_free_times)
-
         self.active_replicas = len(self.cloud_free_times)
 
-        # Physical power/cost model: cubic edge CMOS DVFS + linear active/planned cloud replicas
-        power_edge = 0.20 + 0.55 * (f_edge ** 3)
+        # Physically grounded power: dead edge cores consume 0 power
+        c_edge_active = float(n_edge_active) / float(self.n_edge_cores_nom)
+        power_edge = c_edge_active * (0.20 + 0.55 * (f_edge ** 3))
         power_cloud = 0.14 * float(target_replicas)
         power_total = power_edge + power_cloud
 
@@ -388,68 +380,82 @@ class CloudEdgeDESPlant:
             shed_rate=shed_rate,
             active_replicas=int(self.active_replicas),
             n_requests=int(n_req),
+            edge_cores_ratio=float(c_edge_active),
         )
 
 
-def make_evaluation_scenarios(
-    en_trace: np.ndarray,
-    ja_trace: np.ndarray,
-) -> list[dict]:
-    """Five rigorous held-out evaluation scenarios (strictly Days 15-30 for enwiki, hours >= 336):
-    S1: Diurnal (unmodified en.wikipedia.org hours 360..439)
-    S2: Flash Crowd (enwiki hours 480..559 + 1.85x viral burst at k=25 + Pareto alpha=1.75 at k=50)
-    S3: Edge Outage OOD (enwiki hours 600..679 + sudden 50% edge core loss at k=20 + 75ms WAN spike at k=50)
-    S4: Realistic Deployment (enwiki hours 400..479 + 1.45x surge at k=30 + 1-step lag + 5-state HW quantization)
-    S5: External Cross-Workload Transfer (unseen ja.wikipedia.org hours 360..439 with 9.48x diurnal swing!)
+def make_evaluation_scenarios(traces: dict[str, np.ndarray]) -> list[dict]:
+    """Six held-out evaluation scenarios strictly disjoint from Azure Days 1-7 training split:
+    S1: Azure 2019 HTTP Diurnal (Day 8, 80 real 1-min samples, unmodified)
+    S2: Azure 2019 HTTP Real Flash Crowd (Day 9 authentic 5.2x spike window, linearly provisioned at 0.42x)
+    S3: Azure 2019 HTTP + 75% Edge Outage OOD (Day 12, 4 -> 1 core at k=20, WAN 50 ms at k=45)
+    S4: Azure 2019 HTTP Realistic Deploy Lag-1 (Day 13, 1.55x surge + 25% edge loss + Lag=1 + 5-state HW)
+    S4b: Azure 2019 HTTP Realistic Deploy Lag-2 (same as S4 with Lag=2 + 5-state HW)
+    S5: External Non-Azure Transfer — NASA KSC 1995 HTTP 10-second real trace (8.65x dynamic swing!)
     """
+    az_te = traces["azure_test_1min"]
+    dur_te = traces["dur_q_test"]
+
+    # NASA 10s real active window (80 contiguous 10-second bins = 800 real seconds, 0.20x..1.73x)
+    nasa_10s = traces["nasa_10s"]
+    nasa_win = nasa_10s[91375 : 91375 + 80].copy()
+    nasa_norm = nasa_win / max(1.0, float(np.median(nasa_win)))
+
+    s4_base = {
+        "trace": az_te[7200 : 7280].copy(),
+        "dur_q": dur_te,
+        "quantize_hw": True,
+        "load_fn": lambda k, v: v * (1.55 if 30 <= k < 60 else 1.0),
+        "job_scale_fn": lambda k: 1.20 if k >= 30 else 1.0,
+        "edge_cap_fn": lambda k: 0.75 if k >= 55 else 1.0,
+        "wan_fn": lambda k: 62.0 if k >= 55 else 42.0,
+    }
+
     return [
         {
-            "name": "S1_Diurnal",
-            "trace": en_trace[360:440].copy(),
+            "name": "S1_Azure_Diurnal",
+            "trace": az_te[0:80].copy(),
+            "dur_q": dur_te,
             "lag": 0,
             "quantize_hw": False,
             "load_fn": lambda k, v: v,
-            "alpha_fn": lambda k: 2.6,
+            "job_scale_fn": lambda k: 1.0,
             "edge_cap_fn": lambda k: 1.0,
             "wan_fn": lambda k: 42.0,
         },
         {
-            "name": "S2_FlashCrowd",
-            "trace": en_trace[480:560].copy(),
+            "name": "S2_Azure_FlashCrowd",
+            # Authentic Azure Day 9 production flash crowd (1.06x..5.60x -> linear 0.42x cluster sizing = 0.45x..2.35x!)
+            "trace": az_te[2475:2555].copy(),
+            "dur_q": dur_te,
             "lag": 0,
             "quantize_hw": False,
-            "load_fn": lambda k, v: v * (1.85 if 25 <= k < 55 else 1.0),
-            "alpha_fn": lambda k: 1.75 if k >= 50 else 2.6,
+            "load_fn": lambda k, v: v * 0.42,
+            "job_scale_fn": lambda k: 1.15 if k >= 25 else 1.0,
             "edge_cap_fn": lambda k: 1.0,
             "wan_fn": lambda k: 42.0,
         },
         {
             "name": "S3_EdgeOutage_OOD",
-            "trace": en_trace[600:680].copy(),
+            "trace": az_te[5760:5840].copy(),
+            "dur_q": dur_te,
             "lag": 0,
             "quantize_hw": False,
             "load_fn": lambda k, v: v * (1.35 if k >= 20 else 1.0),
-            "alpha_fn": lambda k: 2.10 if k >= 20 else 2.6,
+            "job_scale_fn": lambda k: 1.10 if k >= 20 else 1.0,
             "edge_cap_fn": lambda k: 0.25 if k >= 20 else 1.0,
             "wan_fn": lambda k: 50.0 if k >= 45 else 42.0,
         },
+        {"name": "S4_Deploy_Lag1", "lag": 1, **s4_base},
+        {"name": "S4b_Deploy_Lag2", "lag": 2, **s4_base},
         {
-            "name": "S4_Realistic_Deploy",
-            "trace": en_trace[400:480].copy(),
-            "lag": 1,
-            "quantize_hw": True,
-            "load_fn": lambda k, v: v * (1.60 if 30 <= k < 60 else 1.0),
-            "alpha_fn": lambda k: 1.95 if k >= 30 else 2.6,
-            "edge_cap_fn": lambda k: 0.75 if k >= 55 else 1.0,
-            "wan_fn": lambda k: 62.0 if k >= 55 else 42.0,
-        },
-        {
-            "name": "S5_JaWiki_External",
-            "trace": ja_trace[360:440].copy(),
+            "name": "S5_NASA_External",
+            "trace": nasa_norm,
+            "dur_q": traces["nasa_dur_q"],
             "lag": 0,
             "quantize_hw": False,
             "load_fn": lambda k, v: v,
-            "alpha_fn": lambda k: 2.4,
+            "job_scale_fn": lambda k: 1.0,
             "edge_cap_fn": lambda k: 1.0,
             "wan_fn": lambda k: 42.0,
         },

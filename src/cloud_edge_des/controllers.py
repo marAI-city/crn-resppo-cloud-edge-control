@@ -116,6 +116,7 @@ class GaussianMLPActorCritic:
         vf_coef: float = 0.5,
         max_grad_norm: float = 1.5,
         step_weights: np.ndarray | None = None,
+        target_kl: float = 0.03,
     ) -> None:
         adv_n = (adv - np.mean(adv)) / (np.std(adv) + 1e-8)
         n = len(S)
@@ -130,6 +131,10 @@ class GaussianMLPActorCritic:
             inv_var = 1.0 / (std ** 2)
             diff = A - mu
             lp = -0.5 * np.sum((diff ** 2) * inv_var + 2.0 * log_std + np.log(2.0 * np.pi), axis=-1)
+
+            approx_kl = float(np.mean(old_lp - lp))
+            if target_kl > 0.0 and approx_kl > 1.5 * target_kl:
+                break
 
             ratio = np.exp(np.clip(lp - old_lp, -10.0, 10.0))
             active = ((adv_n >= 0) & (ratio <= 1.0 + clip_eps)) | ((adv_n < 0) & (ratio >= 1.0 - clip_eps))
@@ -182,11 +187,15 @@ class GaussianMLPActorCritic:
 
 
 class DelayAlignedRLSMPC:
-    """Delay-Aligned Offset-Free Online RLS-MPC with Smith-Predictor Compensation.
+    """Delay-Aligned Offset-Free Online RLS-MPC with Predictive-Lead Compensation.
 
-    Supports both:
-    - 2D regulated output (Smooth RLS-MPC): [sla_rate - 0.92, (p95_ms - 138)/100]
-    - 4D multi-objective linear output (4D RLS-MPC): adds [power_total - 1.35, edge_util - 0.72]
+    Supports:
+    - Smooth RLS-MPC (3D regulated output: [e_sla, e_p95, edge_util - cloud_util])
+    - 4D RLS-MPC (multi_obj=True: adds linear 4th power channel)
+    - Convex Economic RLS-MPC (economic_power=True: embeds exact convex cubic edge DVFS
+      + linear cloud replica power cost P_k(u_0, u_1) directly in the 50-iter PGD-QP)
+    - Optional Asymmetric Safety Guardrail (use_guardrail=True) and Emergency DVFS Boost
+      (use_emergency_dvfs=True) for apples-to-apples ablation & baseline fairness.
     """
 
     def __init__(
@@ -198,7 +207,11 @@ class DelayAlignedRLSMPC:
         lambda_rls: float = 0.92,
         dist_alpha: float = 0.55,
         multi_obj: bool = False,
+        economic_power: bool = False,
+        econ_weight: float = 5.5,
         use_delay_align: bool = True,
+        use_guardrail: bool = False,
+        use_emergency_dvfs: bool = True,
         sla_setpoint: float = 0.94,
     ) -> None:
         self.horizon = int(horizon)
@@ -208,8 +221,14 @@ class DelayAlignedRLSMPC:
         self.lambda_rls = float(lambda_rls)
         self.dist_alpha = float(dist_alpha)
         self.multi_obj = bool(multi_obj)
+        self.economic_power = bool(economic_power)
+        self.econ_weight = float(econ_weight)
         self.use_delay_align = bool(use_delay_align)
-        self.sla_setpoint = float(sla_setpoint)
+        self.use_guardrail = bool(use_guardrail)
+        self.use_emergency_dvfs = bool(use_emergency_dvfs)
+        self.sla_setpoint = float(TARGET_SLA + 0.02)  # Unified single safety margin eps_w = 0.02
+        self.trust_factor = 2.0                       # Unified sign-preserving RLS trust region [0.5x, 2x] B_nom
+        self.k_lead = 0.35                            # Unified symmetric lag predictive-lead gain
         self.out_dim = 4 if multi_obj else 3
         self.reset()
 
@@ -229,7 +248,11 @@ class DelayAlignedRLSMPC:
         if self.multi_obj:
             self.B_nom[3] = [0.65, 0.56, 0.00, 0.00]  # d(power)/du (4th linear channel)
 
-        self.r_u_vec = np.array([0.60, 0.22, 0.08, 0.50], dtype=np.float64) * (self.r_u / 0.25)
+        if self.economic_power:
+            # Tiny Tikhonov damping on u[0], u[1] so exact convex cubic power cost drives economic optimum
+            self.r_u_vec = np.array([0.05, 0.05, 0.08, 0.50], dtype=np.float64) * (self.r_u / 0.25)
+        else:
+            self.r_u_vec = np.array([0.60, 0.22, 0.08, 0.50], dtype=np.float64) * (self.r_u / 0.25)
         self.theta = np.zeros((self.out_dim, ACTION_DIM + 1), dtype=np.float64)
         self.theta[:, :ACTION_DIM] = self.B_nom.copy()
         self.P = np.eye(ACTION_DIM + 1, dtype=np.float64) * 1.5
@@ -244,16 +267,9 @@ class DelayAlignedRLSMPC:
             self.Q = np.diag([120.0, 34.0, 70.0])
 
     def _extract_y(self, tel: DESTelemetry) -> np.ndarray:
-        # One-sided SLA shortfall + gentle trim only when well above SLA target
-        sp = self.sla_setpoint + (0.008 * self.detected_lag if self.use_delay_align else 0.0)
-        if tel.sla_rate < sp:
-            e_sla = tel.sla_rate - sp
-        elif tel.sla_rate > 0.975:
-            e_sla = 0.20 * (tel.sla_rate - 0.975)
-        else:
-            e_sla = 0.0
-        # One-sided P95 latency tracking + Cross-tier utilization balance (edge_util - cloud_util)
-        e_p95 = max(0.0, (tel.p95_ms - 134.0) / 100.0)
+        # Pure one-sided errors anchored at physical SLA deadline L* and single margin w* + eps_w
+        e_sla = min(0.0, tel.sla_rate - self.sla_setpoint)
+        e_p95 = max(0.0, (tel.p95_ms - SLA_LATENCY_MS) / 100.0)
         e_imb = tel.edge_util - tel.cloud_util
         if not self.multi_obj:
             return np.array([e_sla, e_p95, e_imb], dtype=np.float64)
@@ -261,20 +277,18 @@ class DelayAlignedRLSMPC:
         return np.array([e_sla, e_p95, e_imb, e_pwr], dtype=np.float64)
 
     def _apply_physical_bounds(self) -> None:
-        """Enforce physical sign consistency on primary & tier-balance channels + shrinkage."""
+        """Unified sign-preserving RLS trust region: [B_nom / trust_factor, B_nom * trust_factor]."""
         B = 0.85 * self.theta[:, :ACTION_DIM] + 0.15 * self.B_nom
-        B[0, 0] = np.clip(B[0, 0], 0.08, 0.42)
-        B[0, 1] = np.clip(B[0, 1], 0.10, 0.48)
-        B[0, 2] = np.clip(B[0, 2], -0.30, 0.30)
-        B[0, 3] = np.clip(B[0, 3], 0.00, 0.12)
-        B[1, 0] = np.clip(B[1, 0], -0.55, -0.10)
-        B[1, 1] = np.clip(B[1, 1], -0.58, -0.12)
-        B[1, 2] = np.clip(B[1, 2], -0.35, 0.35)
-        B[1, 3] = np.clip(B[1, 3], -0.18, 0.00)
-        B[2, 2] = np.clip(B[2, 2], 0.35, 1.10)
-        if self.multi_obj:
-            B[3, 0] = np.clip(B[3, 0], 0.25, 1.40)
-            B[3, 1] = np.clip(B[3, 1], 0.35, 0.80)
+        tf = self.trust_factor
+        for r in range(self.out_dim):
+            for c in range(ACTION_DIM):
+                b0 = self.B_nom[r, c]
+                if b0 > 0.0:
+                    B[r, c] = np.clip(B[r, c], b0 / tf, b0 * tf)
+                elif b0 < 0.0:
+                    B[r, c] = np.clip(B[r, c], b0 * tf, b0 / tf)
+                else:
+                    B[r, c] = np.clip(B[r, c], -0.35, 0.35)
         self.theta[:, :ACTION_DIM] = B
         self.theta[:, -1] = np.clip(self.theta[:, -1], -0.6, 0.6)
 
@@ -313,9 +327,9 @@ class DelayAlignedRLSMPC:
         self.d_lead = np.zeros(self.out_dim, dtype=np.float64)
         if self.use_delay_align and self.detected_lag > 0:
             slope = err_d - self.prev_err_d
-            # Extrapolate worsening SLA drop (slope[0] < 0) and rising P95 (slope[1] > 0) across lag
-            self.d_lead[0] = float(np.clip(0.35 * self.detected_lag * min(0.0, slope[0]), -0.30, 0.0))
-            self.d_lead[1] = float(np.clip(0.35 * self.detected_lag * max(0.0, slope[1]), 0.0, 0.40))
+            # Symmetric one-sided predictive lead across blind lag window (single gain k_lead = 0.35)
+            self.d_lead[0] = float(np.clip(self.k_lead * self.detected_lag * min(0.0, slope[0]), -self.k_lead, 0.0))
+            self.d_lead[1] = float(np.clip(self.k_lead * self.detected_lag * max(0.0, slope[1]), 0.0, self.k_lead))
         self.prev_err_d = err_d.copy()
         return y
 
@@ -334,21 +348,26 @@ class DelayAlignedRLSMPC:
         BtQ = B.T @ self.Q
         BtQB = BtQ @ B
         eig_max = float(np.max(np.linalg.eigvalsh(BtQB)))
-        L = 2.0 * (eig_max + float(np.max(self.r_u_vec)) + 4.0 * r_du_eff)
+        c_edge_ratio = float(tel.edge_cores_ratio) if tel is not None else 1.0
+        # Exact Lipschitz bound: quadratic part + max second derivative of convex cubic edge power
+        L_econ = (self.econ_weight * c_edge_ratio * 1.60) if self.economic_power else 0.0
+        L = 2.0 * (eig_max + float(np.max(self.r_u_vec)) + 4.0 * r_du_eff) + L_econ
         eta = 1.0 / max(1e-6, L)
 
-        # Zero-anchor linear MPC (unbiased baseline; nonlinear cubic-DVFS & offload learned by RL)
         u_ref = np.zeros(ACTION_DIM, dtype=np.float64)
         U = np.tile(self.prev_u, (H, 1))
         disc = np.array([0.9 ** j for j in range(H)], dtype=np.float64)
         # Physical actuator slew rates:
         # - Cloud replicas (u[1]) and routing/admission stay smoothly slew-limited (0.35/epoch).
         # - Edge CPU DVFS (u[0]) switches P-states in microseconds: smoothly limited during nominal
-        #   operation, with unthrottled emergency scale-up (1.0) during severe SLA/P95 overload
-        #   (matching real Linux schedutil/ondemand turbo governors).
+        #   operation, with optional unthrottled emergency scale-up (1.0) during severe SLA/P95 overload.
         slew_up = self.slew_limit
-        slew_down = self.slew_limit / (1.0 + 1.2 * self.detected_lag) if self.use_delay_align else self.slew_limit
-        emerg_dvfs = (tel is not None) and (tel.sla_rate < TARGET_SLA - 0.02 or tel.p95_ms > SLA_LATENCY_MS + 20.0)
+        slew_down = self.slew_limit / (1.0 + 0.5 * self.detected_lag) if self.use_delay_align else self.slew_limit
+        emerg_dvfs = (
+            self.use_emergency_dvfs
+            and (tel is not None)
+            and (tel.sla_rate < TARGET_SLA or tel.p95_ms > SLA_LATENCY_MS)
+        )
         lo_step = np.array([-slew_down, -slew_down, -slew_up, -slew_up], dtype=np.float64)
         hi_step = np.array([1.0 if emerg_dvfs else slew_up, slew_up, slew_up, slew_up], dtype=np.float64)
 
@@ -356,6 +375,11 @@ class DelayAlignedRLSMPC:
             # Vectorized gradient computation over horizon H
             Y_pred = U @ B.T + c_eff[None, :]
             grad = 2.0 * (disc[:, None] * (Y_pred @ self.Q)) @ B + 2.0 * (U - u_ref[None, :]) * self.r_u_vec[None, :]
+            if self.economic_power:
+                # Exact gradient of convex physical power P_k = c_edge*(0.20 + 0.55*f(u0)^3) + 0.14*(6 + 4*u1)
+                f_vec = 1.05 + 0.55 * U[:, 0]
+                grad[:, 0] += disc * self.econ_weight * c_edge_ratio * (0.9075 * (f_vec ** 2))
+                grad[:, 1] += disc * self.econ_weight * 0.56
             U_prev = np.vstack([self.prev_u[None, :], U[:-1]])
             grad += 2.0 * r_du_eff * (U - U_prev)
             grad[:-1] -= 2.0 * r_du_eff * (U[1:] - U[:-1])
@@ -366,7 +390,10 @@ class DelayAlignedRLSMPC:
                 du = np.clip(U[j] - p, lo_step, hi_step)
                 U[j] = np.clip(p + du, -1.0, 1.0)
                 p = U[j]
-        return U[0].copy()
+        u_out = U[0].copy()
+        if self.use_guardrail and tel is not None:
+            u_out = apply_standalone_guardrail(tel, u_out, self.prev_u, self.last_innov_norm, detected_lag=self.detected_lag)
+        return u_out
 
     def act(self, tel: DESTelemetry | None) -> np.ndarray:
         u = self.compute_mpc_action(tel)
@@ -376,20 +403,52 @@ class DelayAlignedRLSMPC:
         return u
 
 
+def apply_standalone_guardrail(
+    tel: DESTelemetry,
+    u_cmd: np.ndarray,
+    prev_u: np.ndarray,
+    innov_norm: float,
+    detected_lag: int = 0,
+) -> np.ndarray:
+    """Simplified 3-rule Asymmetric Safety Guardrail (Pi_guard) shared identically by Safe-MPC & ResPPO.
+
+    1. Exact SLA-breach / saturation protection (w < w* or L95 > L* or edge_util > 0.85):
+       forbid reducing replicas or edge DVFS (anchored at neutral 0.0 under stale lag to prevent ratcheting).
+    2. Queueing saturation routing guard (edge_util > 0.85): forbid pushing more traffic to edge.
+    3. Single cold-start warm-pool floor (u[0]>=-0.30, u[1]>=-0.25 when max_util > 0.50; relaxed off-peak).
+    """
+    u = u_cmd.copy()
+    stressed = (tel.sla_rate < TARGET_SLA) or (tel.p95_ms > SLA_LATENCY_MS) or (tel.edge_util > 0.85)
+    if stressed:
+        floor0 = prev_u[0] if detected_lag == 0 else 0.0
+        floor1 = prev_u[1] if detected_lag == 0 else 0.0
+        u[0] = max(u[0], floor0)
+        u[1] = max(u[1], floor1)
+    if tel.edge_util > 0.85:
+        u[2] = min(u[2], prev_u[2])
+    if max(tel.edge_util, tel.cloud_util) > 0.50:
+        u[0] = max(u[0], -0.30)
+        u[1] = max(u[1], -0.25)
+    return np.clip(u, -1.0, 1.0)
+
+
 class InnovationGatedResidualController:
-    """Delay-Aligned RLS-MPC + Innovation-Aware Error-Gated Residual PPO + Hard Slew Filter."""
+    """Delay-Aligned Economic RLS-MPC + Innovation-Aware Fault Gate + Asymmetric Safety Guardrail + Slew Filter."""
 
     def __init__(
         self,
         policy: GaussianMLPActorCritic,
-        beta0: float = 0.65,
+        beta0: float = 0.45,
         kappa_sla: float = 65.0,
         kappa_innov: float = 12.0,
         slew_limit: float = 0.35,
         r_du: float = 0.45,
         lambda_rls: float = 0.92,
         dist_alpha: float = 0.55,
+        economic_power: bool = True,
         use_innovation_gate: bool = True,
+        use_guardrail: bool = True,
+        use_emergency_dvfs: bool = True,
         use_delay_align: bool = True,
         use_slew_filter: bool = True,
     ) -> None:
@@ -398,12 +457,18 @@ class InnovationGatedResidualController:
         self.kappa_sla = float(kappa_sla)
         self.kappa_innov = float(kappa_innov)
         self.slew_limit = float(slew_limit)
+        self.economic_power = bool(economic_power)
         self.use_innovation_gate = bool(use_innovation_gate)
+        self.use_guardrail = bool(use_guardrail)
+        self.use_emergency_dvfs = bool(use_emergency_dvfs)
         self.use_slew_filter = bool(use_slew_filter)
         self.mpc = DelayAlignedRLSMPC(
             horizon=5, slew_limit=slew_limit, r_du=r_du,
             lambda_rls=lambda_rls, dist_alpha=dist_alpha,
-            multi_obj=False, use_delay_align=use_delay_align,
+            multi_obj=False, economic_power=economic_power,
+            use_delay_align=use_delay_align,
+            use_guardrail=use_guardrail,
+            use_emergency_dvfs=use_emergency_dvfs,
         )
         self.dummy_rng = np.random.default_rng(0)
         self.reset()
@@ -421,46 +486,42 @@ class InnovationGatedResidualController:
         if tel is None:
             return self.beta0
         if not self.use_innovation_gate:
-            # Legacy slow EMA gate (for causal ablation)
+            # Legacy slow EMA gate (for isolated causal ablation of Innovation Gate)
             return self.beta0 * float(np.exp(-22.0 * (self.sla_ema ** 2)))
-        # Tight Innovation-Aware One-Sided Fault Gate (w_safe = 0.92):
+        # Innovation-Aware One-Sided Fault Gate (w_safe = 0.92):
         # Retains full residual authority whenever SLA >= 92% and RLS innovation is small,
-        # while slamming shut to ~0 on Step 1 of SLA shortfalls or severe OOD faults (S3).
+        # while contracting exponentially on Epoch 1 of SLA shortfalls or OOD faults (S3).
         sla_shortfall = max(0.0, (TARGET_SLA + 0.02) - tel.sla_rate)
         exponent = self.kappa_sla * (sla_shortfall ** 2) + self.kappa_innov * (innov_norm ** 2)
         return self.beta0 * float(np.exp(-exponent))
 
-    def apply_safety_barrier(self, tel: DESTelemetry | None, act_res: np.ndarray, u_mpc: np.ndarray, gate: float) -> np.ndarray:
-        """Physically asymmetric Control Barrier Function (CBF) projection (Ames et al., 2019):
-        1. Cloud replicas u[1] (linear cost, 1.0s container cold-start): enforce warm-pool floor
-           u[1] >= -0.20 (minReplicas=5) and forbid a[1] < 0 whenever SLA < 0.92 or P95 > 138 ms.
-        2. Edge DVFS u[0] (cubic f^3 power, microsecond P-state switch): enforce active P-state
-           floor u[0] >= -0.38 (f_edge >= 0.84 GHz, avoiding sleep-state burst shocks while
-           retaining >75% of cubic power savings) and forbid a[0] < 0 during SLA emergencies/OOD.
+    def apply_safety_guardrail(
+        self,
+        tel: DESTelemetry | None,
+        act_res: np.ndarray,
+        u_mpc: np.ndarray,
+        gate: float,
+    ) -> np.ndarray:
+        """Simplified 3-rule Physically Asymmetric Safety Guardrail projection (Pi_guard).
+
+        1. Exact SLA-breach / saturation protection (w < w* or L95 > L* or edge_util > 0.85):
+           forbid downward residual cuts on replicas & DVFS.
+        2. Queueing saturation routing guard (edge_util > 0.85): forbid pushing traffic onto a saturated edge.
+        3. Single cold-start warm-pool floor (u[0]>=-0.30, u[1]>=-0.25 when max_util > 0.50; relaxed off-peak).
         """
         a = act_res.copy()
-        if tel is None or not self.use_innovation_gate:
+        if tel is None or not self.use_guardrail:
             return a
-        # Protect linear cloud replicas under SLA/P95 stress; forbid pushing traffic onto an overloaded edge!
-        if tel.sla_rate < TARGET_SLA + 0.02 or tel.p95_ms > SLA_LATENCY_MS - 7.0:
-            a[1] = max(0.0, a[1])
-            if tel.edge_util > 0.88:
-                a[2] = min(0.0, a[2])
-        # Protect local edge DVFS strictly under severe SLA emergency or OOD model shock
-        if tel.sla_rate < TARGET_SLA - 0.02 or self.mpc.last_innov_norm > 0.28:
+        if tel.sla_rate < TARGET_SLA or tel.p95_ms > SLA_LATENCY_MS or tel.edge_util > 0.85:
             a[0] = max(0.0, a[0])
-        if gate > 1e-6:
-            # Utilization-aware active/warm-pool floors:
-            # During active daytime load (edge_util > 0.42 or cloud_util > 0.35), maintain active
-            # DVFS (u[0]>=-0.32) & warm replicas (u[1]>=-0.05) to prevent burst-onset cold-start craters;
-            # during deep off-peak troughs (e.g., ja.wikipedia.org 4 AM 0.25x load), allow deep power saving.
-            active_load = (tel.edge_util > 0.42) or (tel.cloud_util > 0.35)
-            dvfs_floor = -0.32 if active_load else -0.58
-            rep_floor = -0.05 if active_load else -0.60
-            if (u_mpc[0] + gate * a[0]) < dvfs_floor:
-                a[0] = max(a[0], (dvfs_floor - u_mpc[0]) / gate)
-            if (u_mpc[1] + gate * a[1]) < rep_floor:
-                a[1] = max(a[1], (rep_floor - u_mpc[1]) / gate)
+            a[1] = max(0.0, a[1])
+        if tel.edge_util > 0.85:
+            a[2] = min(0.0, a[2])
+        if gate > 1e-6 and max(tel.edge_util, tel.cloud_util) > 0.50:
+            if (u_mpc[0] + gate * a[0]) < -0.30:
+                a[0] = max(a[0], (-0.30 - u_mpc[0]) / gate)
+            if (u_mpc[1] + gate * a[1]) < -0.25:
+                a[1] = max(a[1], (-0.25 - u_mpc[1]) / gate)
         return np.clip(a, -1.0, 1.0)
 
     def act(self, tel: DESTelemetry | None, deterministic: bool = True, rng: np.random.Generator | None = None) -> np.ndarray:
@@ -479,17 +540,20 @@ class InnovationGatedResidualController:
         self.mpc.prev_u = self.prev_u.copy()
         u_mpc = self.mpc.compute_mpc_action(tel)
         innov = self.mpc.last_innov_norm
-        # Feed (obs_14D, u_mpc_4D) = 18D state so residual actor observes both load trends and MPC command
         st = np.concatenate([build_state_vector(tel, self.prev_u, self.sla_ema, err_deriv, innov, de_u, dc_u), u_mpc], axis=0)
         act_res, _, _ = self.policy.sample_action(st, rng or self.dummy_rng, deterministic=deterministic)
 
         gate = self.compute_gate(tel, innov)
         self.last_gate = gate
-        act_safe = self.apply_safety_barrier(tel, act_res, u_mpc, gate)
+        act_safe = self.apply_safety_guardrail(tel, act_res, u_mpc, gate)
         u_cmd = u_mpc + gate * act_safe
         if self.use_slew_filter:
-            slew_down = self.slew_limit / (1.0 + 1.2 * self.mpc.detected_lag) if self.mpc.use_delay_align else self.slew_limit
-            emerg_dvfs = (tel is not None) and (tel.sla_rate < TARGET_SLA - 0.02 or tel.p95_ms > SLA_LATENCY_MS + 20.0)
+            slew_down = self.slew_limit / (1.0 + 0.5 * self.mpc.detected_lag) if self.mpc.use_delay_align else self.slew_limit
+            emerg_dvfs = (
+                self.use_emergency_dvfs
+                and (tel is not None)
+                and (tel.sla_rate < TARGET_SLA or tel.p95_ms > SLA_LATENCY_MS)
+            )
             lo_s = np.array([-slew_down, -slew_down, -self.slew_limit, -self.slew_limit], dtype=np.float64)
             hi_s = np.array([1.0 if emerg_dvfs else self.slew_limit, self.slew_limit, self.slew_limit, self.slew_limit], dtype=np.float64)
             u_app = np.clip(self.prev_u + np.clip(u_cmd - self.prev_u, lo_s, hi_s), -1.0, 1.0)

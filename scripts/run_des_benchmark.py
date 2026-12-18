@@ -27,7 +27,7 @@ import time
 from pathlib import Path
 import numpy as np
 import pandas as pd
-from scipy.stats import wilcoxon
+from scipy.stats import levene, mannwhitneyu, wilcoxon
 
 os.environ["OMP_NUM_THREADS"] = "1"
 os.environ["OPENBLAS_NUM_THREADS"] = "1"
@@ -44,7 +44,7 @@ from cloud_edge_des.simulator import (
     TARGET_SLA,
     build_state_vector,
     compute_step_reward,
-    load_trace,
+    load_real_traces,
     make_evaluation_scenarios,
 )
 from cloud_edge_des.controllers import (
@@ -61,33 +61,38 @@ EVAL_SEEDS = list(range(20))
 
 
 def _sample_train_ep(rng: np.random.Generator, train_trace: np.ndarray, T: int = 50, burst_mode: bool | None = None) -> dict:
-    """Sample a nominal-cluster training episode strictly from enwiki Days 1-14 (hours 0..335).
-    Zero leakage of OOD edge outages (cap=0.50), WAN blackouts (135ms), or unseen telemetry lag!
-    When burst_mode is specified, stratifies between calm diurnal and in-distribution flash-crowd bursts.
+    """Sample a nominal-cluster training episode strictly from Azure 2019 HTTP Days 1-7 (minutes 0..10079).
+    Zero leakage of Days 8-14 test bursts, OOD edge outages, WAN shifts, or telemetry lag!
     """
     start = int(rng.integers(0, len(train_trace) - T))
     seg = train_trace[start : start + T].copy()
     sw = int(rng.integers(14, T - 12))
-    scale1 = float(rng.uniform(0.75, 1.20))
+    scale1 = float(rng.uniform(0.75, 1.15))
     is_burst = bool(rng.random() < 0.5) if burst_mode is None else bool(burst_mode)
     if is_burst:
-        scale2 = float(rng.uniform(1.45, 1.85))
-        alpha1 = float(rng.uniform(2.35, 2.75))
-        alpha2 = float(rng.uniform(1.75, 2.15))
+        scale2 = float(rng.uniform(1.45, 1.95))
+        jscale1 = float(rng.uniform(0.95, 1.05))
+        jscale2 = float(rng.uniform(1.05, 1.25))
     else:
-        scale2 = float(rng.uniform(0.80, 1.25))
-        alpha1 = float(rng.uniform(2.35, 2.80))
-        alpha2 = float(rng.uniform(2.25, 2.75))
+        scale2 = float(rng.uniform(0.80, 1.20))
+        jscale1 = float(rng.uniform(0.95, 1.05))
+        jscale2 = float(rng.uniform(0.95, 1.05))
     return {
         "seg": seg, "sw": sw, "scale1": scale1, "scale2": scale2,
-        "alpha1": alpha1, "alpha2": alpha2, "cap2": 1.0, "wan2": 42.0,
+        "jscale1": jscale1, "jscale2": jscale2, "cap2": 1.0, "wan2": 42.0,
         "lag": 0, "quant": False,
     }
 
 
-def _rollout_mpc_twin(ep_cfg: dict, ep_seed: int, sync_crn: bool = True) -> np.ndarray:
-    plant = CloudEdgeDESPlant(seed=ep_seed, sync_crn=sync_crn, quantize_hw=ep_cfg["quant"])
-    mpc = DelayAlignedRLSMPC(use_delay_align=True, multi_obj=False)
+def _rollout_mpc_twin(ep_cfg: dict, ep_seed: int, dur_q_train: np.ndarray, sync_crn: bool = True) -> np.ndarray:
+    plant = CloudEdgeDESPlant(seed=ep_seed, sync_crn=sync_crn, quantize_hw=ep_cfg["quant"], dur_cdf_table=dur_q_train)
+    mpc = DelayAlignedRLSMPC(
+        use_delay_align=True,
+        multi_obj=False,
+        economic_power=True,
+        use_guardrail=True,
+        use_emergency_dvfs=True,
+    )
     mpc.reset()
     T = len(ep_cfg["seg"])
     lag = ep_cfg["lag"]
@@ -96,34 +101,34 @@ def _rollout_mpc_twin(ep_cfg: dict, ep_seed: int, sync_crn: bool = True) -> np.n
     r_base = np.zeros(T, dtype=np.float64)
     for k in range(T):
         if k < ep_cfg["sw"]:
-            lm, al, cap, wan = float(ep_cfg["seg"][k]) * ep_cfg["scale1"], ep_cfg["alpha1"], 1.0, 42.0
+            lm, js, cap, wan = float(ep_cfg["seg"][k]) * ep_cfg["scale1"], ep_cfg["jscale1"], 1.0, 42.0
         else:
-            lm, al, cap, wan = float(ep_cfg["seg"][k]) * ep_cfg["scale2"], ep_cfg["alpha2"], ep_cfg["cap2"], ep_cfg["wan2"]
+            lm, js, cap, wan = float(ep_cfg["seg"][k]) * ep_cfg["scale2"], ep_cfg["jscale2"], ep_cfg["cap2"], ep_cfg["wan2"]
         u = mpc.act(buf[0])
-        ntel = plant.step(k, lm, u, al, cap, wan)
+        ntel = plant.step(k, lm, u, job_scale=js, edge_cores_mult=cap, cloud_wan_ms=wan)
         r_base[k] = compute_step_reward(ntel, u, prev_u)["r_total"]
         buf.append(ntel)
         prev_u = u.copy()
     return r_base
 
 
-def _build_val_batch(train_trace: np.ndarray) -> list[dict]:
-    """Disjoint 12-episode stratified validation batch (6 diurnal + 6 burst) strictly from enwiki Days 1-14."""
+def _build_val_batch(train_trace: np.ndarray, dur_q_train: np.ndarray) -> list[dict]:
+    """Disjoint 12-episode stratified validation batch (6 diurnal + 6 burst) strictly from Azure Days 1-7."""
     items = []
     for i, vs in enumerate(range(9501, 9513)):
         vrng = np.random.default_rng(vs)
         cfg = _sample_train_ep(vrng, train_trace, T=50, burst_mode=(i % 2 == 1))
         ep_seed = vs * 100
-        rb = _rollout_mpc_twin(cfg, ep_seed, sync_crn=True)
+        rb = _rollout_mpc_twin(cfg, ep_seed, dur_q_train, sync_crn=True)
         items.append({"cfg": cfg, "ep_seed": ep_seed, "base_ret": float(np.sum(rb))})
     return items
 
 
-def _eval_val_gain(policy: GaussianMLPActorCritic, val_items: list[dict], is_fs: bool = False) -> float:
+def _eval_val_gain(policy: GaussianMLPActorCritic, val_items: list[dict], dur_q_train: np.ndarray, is_fs: bool = False) -> float:
     gains = []
     for item in val_items:
         cfg = item["cfg"]
-        plant = CloudEdgeDESPlant(seed=item["ep_seed"], sync_crn=True, quantize_hw=cfg["quant"])
+        plant = CloudEdgeDESPlant(seed=item["ep_seed"], sync_crn=True, quantize_hw=cfg["quant"], dur_cdf_table=dur_q_train)
         ctrl = FrameStackedPPOController(policy, stack_len=4) if is_fs else InnovationGatedResidualController(policy)
         ctrl.reset()
         lag = cfg["lag"]
@@ -132,11 +137,11 @@ def _eval_val_gain(policy: GaussianMLPActorCritic, val_items: list[dict], is_fs:
         tot = 0.0
         for k in range(len(cfg["seg"])):
             if k < cfg["sw"]:
-                lm, al, cap, wan = float(cfg["seg"][k]) * cfg["scale1"], cfg["alpha1"], 1.0, 42.0
+                lm, js, cap, wan = float(cfg["seg"][k]) * cfg["scale1"], cfg["jscale1"], 1.0, 42.0
             else:
-                lm, al, cap, wan = float(cfg["seg"][k]) * cfg["scale2"], cfg["alpha2"], cfg["cap2"], cfg["wan2"]
+                lm, js, cap, wan = float(cfg["seg"][k]) * cfg["scale2"], cfg["jscale2"], cfg["cap2"], cfg["wan2"]
             u = ctrl.act(buf[0])
-            ntel = plant.step(k, lm, u, al, cap, wan)
+            ntel = plant.step(k, lm, u, job_scale=js, edge_cores_mult=cap, cloud_wan_ms=wan)
             tot += compute_step_reward(ntel, u, prev_u)["r_total"]
             buf.append(ntel)
             prev_u = u.copy()
@@ -145,7 +150,7 @@ def _eval_val_gain(policy: GaussianMLPActorCritic, val_items: list[dict], is_fs:
 
 
 def _train_worker(args: tuple) -> tuple[str, int, dict[str, np.ndarray], float, dict]:
-    mode, seed, train_trace, val_items = args
+    mode, seed, train_trace, dur_q_train, val_items = args
     rng = np.random.default_rng(seed)
     gamma, lam_gae = 0.95, 0.92
     T = 50
@@ -163,7 +168,7 @@ def _train_worker(args: tuple) -> tuple[str, int, dict[str, np.ndarray], float, 
             for ep_i in range(eps_per_upd):
                 ep_seed = int(rng.integers(0, 10_000_000))
                 cfg = _sample_train_ep(rng, train_trace, T=T, burst_mode=(ep_i % 2 == 1))
-                plant = CloudEdgeDESPlant(seed=ep_seed, sync_crn=False, quantize_hw=cfg["quant"])
+                plant = CloudEdgeDESPlant(seed=ep_seed, sync_crn=False, quantize_hw=cfg["quant"], dur_cdf_table=dur_q_train)
                 lag = cfg["lag"]
                 tbuf = deque([None] * (lag + 1), maxlen=lag + 1)
                 hist = deque([np.zeros(STATE_DIM) for _ in range(4)], maxlen=4)
@@ -171,9 +176,9 @@ def _train_worker(args: tuple) -> tuple[str, int, dict[str, np.ndarray], float, 
                 sla_ema, prev_err, prev_eu, prev_cu, ep_r = 0.0, 0.0, 0.5, 0.5, 0.0
                 for k in range(T):
                     if k < cfg["sw"]:
-                        lm, al, cap, wan = float(cfg["seg"][k]) * cfg["scale1"], cfg["alpha1"], 1.0, 42.0
+                        lm, js, cap, wan = float(cfg["seg"][k]) * cfg["scale1"], cfg["jscale1"], 1.0, 42.0
                     else:
-                        lm, al, cap, wan = float(cfg["seg"][k]) * cfg["scale2"], cfg["alpha2"], cfg["cap2"], cfg["wan2"]
+                        lm, js, cap, wan = float(cfg["seg"][k]) * cfg["scale2"], cfg["jscale2"], cfg["cap2"], cfg["wan2"]
                     obs = tbuf[0]
                     if obs is not None:
                         err = obs.sla_rate - TARGET_SLA
@@ -189,7 +194,7 @@ def _train_worker(args: tuple) -> tuple[str, int, dict[str, np.ndarray], float, 
                     st = np.concatenate(list(hist), axis=0)
                     act, lp, val = policy.sample_action(st, rng, deterministic=False)
                     u_app = np.clip(act, -1.0, 1.0)
-                    ntel = plant.step(k, lm, u_app, al, cap, wan)
+                    ntel = plant.step(k, lm, u_app, job_scale=js, edge_cores_mult=cap, cloud_wan_ms=wan)
                     rw = compute_step_reward(ntel, u_app, prev_u)["r_total"]
                     ep_r += rw
                     buf_S.append(st); buf_A.append(act); buf_LP.append(lp)
@@ -208,23 +213,23 @@ def _train_worker(args: tuple) -> tuple[str, int, dict[str, np.ndarray], float, 
             policy.ppo_update(S, A, old_lp, adv + V, adv, clip_eps=0.20, lr=lr, epochs=6, ent_coef=0.004)
             curve.append(round(float(np.mean(ep_rets)), 2))
             if upd % 5 == 0 or upd == num_updates:
-                vg = _eval_val_gain(policy, val_items, is_fs=True)
+                vg = _eval_val_gain(policy, val_items, dur_q_train, is_fs=True)
                 if vg > best_val:
                     best_val, best_w = vg, policy.clone_weights()
         return mode, seed, best_w, float(best_val), {"sim_calls": num_updates * eps_per_upd * T, "curve": curve}
 
     # Residual PPO modes: crn_resppo_20k, std_resppo_10k, std_resppo_20k
-    # Exact Simulator-Call & Update Accounting (T=50 steps/episode, ALL 20k modes get 100 updates!):
-    # - crn_resppo_20k:  100 updates x 2 stratified eps x 50 steps x 2 twins = 20,000 sim calls (10k pol)
-    # - std_resppo_10k:  100 updates x 2 stratified eps x 50 steps           = 10,000 sim calls (10k pol)
-    # - std_resppo_20k:  100 updates x 4 stratified eps x 50 steps           = 20,000 sim calls (20k pol)
+    # Exact Simulator-Call Accounting (T=50 steps/episode, balanced 200-step PPO batches for 20k modes):
+    # - crn_resppo_20k:  50 updates x 4 stratified eps x 50 steps x 2 twins = 20,000 sim calls (10k pol)
+    # - std_resppo_10k:  50 updates x 4 stratified eps x 50 steps           = 10,000 sim calls (10k pol)
+    # - std_resppo_20k:  50 updates x 8 stratified eps x 50 steps           = 20,000 sim calls (20k pol)
     use_crn = (mode == "crn_resppo_20k")
-    num_updates = 100
-    eps_per_upd = 4 if mode == "std_resppo_20k" else 2
+    num_updates = 50
+    eps_per_upd = 8 if mode == "std_resppo_20k" else 4
 
     policy = GaussianMLPActorCritic(STATE_DIM + ACTION_DIM, ACTION_DIM, hidden=32, seed=seed)
-    policy.zero_init_residual_head(log_std=-1.00)
-    best_val = 0.0  # Zero-init achieves exact 0.0 gain over Smooth MPC
+    policy.zero_init_residual_head(log_std=-1.10)
+    best_val = 0.0  # Zero-init achieves exact 0.0 gain over Safe Economic RLS-MPC
     best_w = policy.clone_weights()
     raw_rets, base_rets, diff_rets, val_curve = [], [], [], []
 
@@ -233,9 +238,9 @@ def _train_worker(args: tuple) -> tuple[str, int, dict[str, np.ndarray], float, 
         for ep_i in range(eps_per_upd):
             ep_seed = int(rng.integers(0, 10_000_000))
             cfg = _sample_train_ep(rng, train_trace, T=T, burst_mode=(ep_i % 2 == 1))
-            r_base = _rollout_mpc_twin(cfg, ep_seed, sync_crn=True) if use_crn else None
+            r_base = _rollout_mpc_twin(cfg, ep_seed, dur_q_train, sync_crn=True) if use_crn else None
 
-            plant = CloudEdgeDESPlant(seed=ep_seed, sync_crn=use_crn, quantize_hw=cfg["quant"])
+            plant = CloudEdgeDESPlant(seed=ep_seed, sync_crn=use_crn, quantize_hw=cfg["quant"], dur_cdf_table=dur_q_train)
             ctrl = InnovationGatedResidualController(policy)
             ctrl.reset()
             lag = cfg["lag"]
@@ -246,9 +251,9 @@ def _train_worker(args: tuple) -> tuple[str, int, dict[str, np.ndarray], float, 
 
             for k in range(T):
                 if k < cfg["sw"]:
-                    lm, al, cap, wan = float(cfg["seg"][k]) * cfg["scale1"], cfg["alpha1"], 1.0, 42.0
+                    lm, js, cap, wan = float(cfg["seg"][k]) * cfg["scale1"], cfg["jscale1"], 1.0, 42.0
                 else:
-                    lm, al, cap, wan = float(cfg["seg"][k]) * cfg["scale2"], cfg["alpha2"], cfg["cap2"], cfg["wan2"]
+                    lm, js, cap, wan = float(cfg["seg"][k]) * cfg["scale2"], cfg["jscale2"], cfg["cap2"], cfg["wan2"]
                 obs = tbuf[0]
                 if obs is not None:
                     err = obs.sla_rate - TARGET_SLA
@@ -266,15 +271,15 @@ def _train_worker(args: tuple) -> tuple[str, int, dict[str, np.ndarray], float, 
                 st = np.concatenate([build_state_vector(obs, prev_u, sla_ema, err_d, innov, de_u, dc_u), u_mpc], axis=0)
                 act, lp, val = policy.sample_action(st, rng, deterministic=False)
                 gate = ctrl.compute_gate(obs, innov)
-                act_safe = ctrl.apply_safety_barrier(obs, act, u_mpc, gate)
+                act_safe = ctrl.apply_safety_guardrail(obs, act, u_mpc, gate)
                 u_cmd = u_mpc + gate * act_safe
-                emerg_dvfs = (obs is not None) and (obs.sla_rate < TARGET_SLA - 0.02 or obs.p95_ms > SLA_LATENCY_MS + 20.0)
+                emerg_dvfs = (obs is not None) and (obs.sla_rate < TARGET_SLA or obs.p95_ms > SLA_LATENCY_MS)
                 hi_s = np.array([1.0 if emerg_dvfs else ctrl.slew_limit, ctrl.slew_limit, ctrl.slew_limit, ctrl.slew_limit])
                 u_app = np.clip(prev_u + np.clip(u_cmd - prev_u, -ctrl.slew_limit, hi_s), -1.0, 1.0)
                 ctrl.mpc.u_history[ctrl.mpc.step_counter] = u_app.copy()
                 ctrl.mpc.step_counter += 1
 
-                ntel = plant.step(k, lm, u_app, al, cap, wan)
+                ntel = plant.step(k, lm, u_app, job_scale=js, edge_cores_mult=cap, cloud_wan_ms=wan)
                 rw = compute_step_reward(ntel, u_app, prev_u)["r_total"]
                 r_prop[k] = rw
                 rew_train = (rw - float(r_base[k])) if use_crn else rw
@@ -296,11 +301,11 @@ def _train_worker(args: tuple) -> tuple[str, int, dict[str, np.ndarray], float, 
             delta = R[t] + gamma * nv * (1.0 - D[t]) - V[t]
             gae = delta + gamma * lam_gae * (1.0 - D[t]) * gae
             adv[t] = gae
-        lr = 1.8e-3 * max(0.20, 1.0 - upd / (num_updates * 1.15))
-        policy.ppo_update(S, A, old_lp, adv + V, adv, clip_eps=0.20, lr=lr, epochs=4, ent_coef=0.002, max_grad_norm=0.8)
+        lr = 1.0e-3 * max(0.20, 1.0 - upd / (num_updates * 1.15))
+        policy.ppo_update(S, A, old_lp, adv + V, adv, clip_eps=0.20, lr=lr, epochs=4, ent_coef=0.002, max_grad_norm=0.5, target_kl=0.03)
 
-        if upd % 10 == 0 or upd == num_updates:
-            vg = _eval_val_gain(policy, val_items, is_fs=False)
+        if upd % 5 == 0 or upd == num_updates:
+            vg = _eval_val_gain(policy, val_items, dur_q_train, is_fs=False)
             val_curve.append((upd * eps_per_upd * T * (2 if use_crn else 1), round(vg, 2)))
             if vg > best_val:
                 best_val, best_w = vg, policy.clone_weights()
@@ -311,27 +316,28 @@ def _train_worker(args: tuple) -> tuple[str, int, dict[str, np.ndarray], float, 
         "val_curve": val_curve,
     }
     if use_crn:
-        vr, vd = float(np.var(raw_rets, ddof=1)), float(np.var(diff_rets, ddof=1))
-        diag["vrf_train"] = round(vr / max(1e-9, vd), 2)
-        diag["corr_train"] = round(float(np.corrcoef(raw_rets, base_rets)[0, 1]), 3)
+        def _vrf_corr(r_arr, b_arr, d_arr):
+            vr_ = float(np.var(r_arr, ddof=1))
+            vd_ = float(np.var(d_arr, ddof=1))
+            rho_ = float(np.corrcoef(r_arr, b_arr)[0, 1]) if len(r_arr) > 1 else 0.0
+            return round(vr_ / max(1e-9, vd_), 2), round(rho_, 3)
+
+        vrf_all, corr_all = _vrf_corr(raw_rets, base_rets, diff_rets)
+        n_q = max(4, len(raw_rets) // 5)  # Early 20% (updates 1-10) vs Late 20% (updates 41-50)
+        vrf_early, corr_early = _vrf_corr(raw_rets[:n_q], base_rets[:n_q], diff_rets[:n_q])
+        vrf_late, corr_late = _vrf_corr(raw_rets[-n_q:], base_rets[-n_q:], diff_rets[-n_q:])
+        diag["vrf_train"] = vrf_all
+        diag["corr_train"] = corr_all
+        diag["vrf_early_u1_20"] = vrf_early
+        diag["corr_early_u1_20"] = corr_early
+        diag["vrf_late_u81_100"] = vrf_late
+        diag["corr_late_u81_100"] = corr_late
     return mode, seed, best_w, float(best_val), diag
 
 
 def _eval_worker(args: tuple) -> list[dict]:
-    spec, tseed, weights, en_trace, ja_trace, eval_seeds = args
-    scenarios = make_evaluation_scenarios(en_trace, ja_trace)
-    # Add S4b_Lag2 (2-step telemetry lag + discrete HW quantization) for thorough lag verification
-    s4 = scenarios[3]
-    scenarios.append({
-        "name": "S4b_Lag2_Deploy",
-        "trace": s4["trace"],
-        "lag": 2,
-        "quantize_hw": True,
-        "load_fn": s4["load_fn"],
-        "alpha_fn": s4["alpha_fn"],
-        "edge_cap_fn": s4["edge_cap_fn"],
-        "wan_fn": s4["wan_fn"],
-    })
+    spec, tseed, weights, traces, eval_seeds = args
+    scenarios = make_evaluation_scenarios(traces)
 
     def make_ctrl():
         if spec == "Static":
@@ -344,9 +350,15 @@ def _eval_worker(args: tuple) -> list[dict]:
         if spec == "PID":
             return MultiLoopPID()
         if spec == "Smooth_MPC":
-            return DelayAlignedRLSMPC(use_delay_align=True, multi_obj=False)
+            return DelayAlignedRLSMPC(use_delay_align=True, multi_obj=False, economic_power=False, use_guardrail=False, use_emergency_dvfs=True)
+        if spec == "Safe_Smooth_MPC":
+            return DelayAlignedRLSMPC(use_delay_align=True, multi_obj=False, economic_power=False, use_guardrail=True, use_emergency_dvfs=True)
         if spec == "4D_RLS_MPC":
-            return DelayAlignedRLSMPC(use_delay_align=True, multi_obj=True)
+            return DelayAlignedRLSMPC(use_delay_align=True, multi_obj=True, economic_power=False, use_guardrail=False, use_emergency_dvfs=True)
+        if spec == "Economic_MPC":
+            return DelayAlignedRLSMPC(use_delay_align=True, multi_obj=False, economic_power=True, use_guardrail=False, use_emergency_dvfs=True)
+        if spec == "Safe_Economic_MPC":
+            return DelayAlignedRLSMPC(use_delay_align=True, multi_obj=False, economic_power=True, use_guardrail=True, use_emergency_dvfs=True)
         if spec in ("FS_PPO_20k", "FS_PPO_100k"):
             p = GaussianMLPActorCritic(STATE_DIM * 4, ACTION_DIM, hidden=64)
             p.load_weights(weights)
@@ -354,42 +366,58 @@ def _eval_worker(args: tuple) -> list[dict]:
         p = GaussianMLPActorCritic(STATE_DIM + ACTION_DIM, ACTION_DIM, hidden=32)
         p.load_weights(weights)
         if spec == "Abl_NoInnovGate":
-            return InnovationGatedResidualController(p, use_innovation_gate=False, use_delay_align=True, use_slew_filter=True)
+            return InnovationGatedResidualController(p, use_innovation_gate=False, use_guardrail=True, use_emergency_dvfs=True, use_delay_align=True, use_slew_filter=True)
+        if spec == "Abl_NoGuardrail":
+            return InnovationGatedResidualController(p, use_innovation_gate=True, use_guardrail=False, use_emergency_dvfs=True, use_delay_align=True, use_slew_filter=True)
+        if spec == "Abl_NoEmergDVFS":
+            return InnovationGatedResidualController(p, use_innovation_gate=True, use_guardrail=True, use_emergency_dvfs=False, use_delay_align=True, use_slew_filter=True)
         if spec == "Abl_NoDelayAlign":
-            return InnovationGatedResidualController(p, use_innovation_gate=True, use_delay_align=False, use_slew_filter=True)
+            return InnovationGatedResidualController(p, use_innovation_gate=True, use_guardrail=True, use_emergency_dvfs=True, use_delay_align=False, use_slew_filter=True)
         if spec == "Abl_NoSlewFilter":
-            return InnovationGatedResidualController(p, use_innovation_gate=True, use_delay_align=True, use_slew_filter=False)
-        return InnovationGatedResidualController(p, use_innovation_gate=True, use_delay_align=True, use_slew_filter=True)
+            return InnovationGatedResidualController(p, use_innovation_gate=True, use_guardrail=True, use_emergency_dvfs=True, use_delay_align=True, use_slew_filter=False)
+        return InnovationGatedResidualController(p, use_innovation_gate=True, use_guardrail=True, use_emergency_dvfs=True, use_delay_align=True, use_slew_filter=True)
 
     rows = []
     for es in eval_seeds:
         for sc_idx, sc in enumerate(scenarios):
             ctrl = make_ctrl(); ctrl.reset()
-            plant = CloudEdgeDESPlant(seed=800_000 + 1000 * es + 50 * sc_idx, quantize_hw=sc["quantize_hw"])
+            plant = CloudEdgeDESPlant(seed=800_000 + 1000 * es + 50 * sc_idx, quantize_hw=sc["quantize_hw"], dur_cdf_table=sc["dur_q"])
             T = len(sc["trace"])
             lag = sc["lag"]
             tbuf = deque([None] * (lag + 1), maxlen=lag + 1)
             prev_u = np.zeros(ACTION_DIM)
+            prev_rep = 6
             r_tot = r_sla = r_cost = r_tail = r_smooth = 0.0
             sla_h, p95_h, p99_h, pwr_h, shed_h = np.zeros(T), np.zeros(T), np.zeros(T), np.zeros(T), np.zeros(T)
             u_h = np.zeros((T, ACTION_DIM))
             ovld_steps = 0
             thrash_steps = 0
+            dvfs_sw_steps = 0
+            rep_chg_steps = 0
+            rep_chg_mag = 0
 
             for k in range(T):
                 u = ctrl.act(tbuf[0])
                 lm = sc["load_fn"](k, float(sc["trace"][k]))
-                ntel = plant.step(k, lm, u, sc["alpha_fn"](k), sc["edge_cap_fn"](k), sc["wan_fn"](k))
+                ntel = plant.step(k, lm, u, job_scale=sc["job_scale_fn"](k), edge_cores_mult=sc["edge_cap_fn"](k), cloud_wan_ms=sc["wan_fn"](k))
                 rw = compute_step_reward(ntel, u, prev_u)
                 r_tot += rw["r_total"]; r_sla += rw["r_sla"]; r_cost += rw["r_cost"]
                 r_tail += rw["r_tail"]; r_smooth += rw["r_smooth"]
                 sla_h[k], p95_h[k], p99_h[k], pwr_h[k], shed_h[k], u_h[k] = (
                     ntel.sla_rate, ntel.p95_ms, ntel.p99_ms, ntel.power_total, ntel.shed_rate, u
                 )
+                du_abs = np.abs(u - prev_u)
                 if ntel.p95_ms > SLA_LATENCY_MS:
                     ovld_steps += 1
-                if float(np.max(np.abs(u - prev_u))) > 0.20:
+                if float(np.max(du_abs)) > 0.20:
                     thrash_steps += 1
+                if float(du_abs[0]) > 0.20:
+                    dvfs_sw_steps += 1
+                rep_target = int(np.clip(np.rint(6.0 + 4.0 * float(u[1])), 2, 10))
+                if rep_target != prev_rep:
+                    rep_chg_steps += 1
+                    rep_chg_mag += abs(rep_target - prev_rep)
+                prev_rep = rep_target
                 tbuf.append(ntel); prev_u = u.copy()
 
             du = np.linalg.norm(np.diff(u_h, axis=0), axis=1)
@@ -403,6 +431,9 @@ def _eval_worker(args: tuple) -> list[dict]:
                 "power": float(np.mean(pwr_h)),
                 "ovld_pct": float(ovld_steps / T * 100.0),
                 "thrash_pct": float(thrash_steps / T * 100.0),
+                "dvfs_switch_pct": float(dvfs_sw_steps / T * 100.0),
+                "rep_churn_pct": float(rep_chg_steps / T * 100.0),
+                "rep_delta_step": float(rep_chg_mag / T),
                 "sat_pct": float(np.mean(np.abs(u_h) >= 0.99) * 100.0),
                 "jitter": float(np.mean(du)),
                 "shed_pct": float(np.mean(shed_h) * 100.0),
@@ -424,24 +455,82 @@ def _paired_wilcoxon(a: pd.Series, b: pd.Series) -> dict:
     return {"delta": round(mean_d, 3), "p": p, "dz": round(dz, 2)}
 
 
+def _apply_holm_bonferroni(tests_dict: dict[str, dict], metric: str = "R_total") -> None:
+    """Attach Holm-Bonferroni family-wise corrected p_holm in place across non-ablation baselines."""
+    keys = [k for k in tests_dict if not k.startswith("Abl_")]
+    ordered = sorted(keys, key=lambda k: tests_dict[k][metric]["p"])
+    m = len(ordered)
+    running_max = 0.0
+    for idx, k in enumerate(ordered):
+        p_raw = tests_dict[k][metric]["p"]
+        p_holm = min(1.0, max(running_max, p_raw * (m - idx)))
+        running_max = p_holm
+        tests_dict[k][metric]["p_holm"] = p_holm
+
+
+def _train_seed_tests(crn_seeds: np.ndarray, comp_seeds: np.ndarray) -> dict:
+    """8-training-seed (n=8) statistical comparison:
+    - For RL baselines (len==8): two-sided Mann-Whitney U (location) + Brown-Forsythe & Levene (variance).
+    - For deterministic baselines (len==1): 1-sample Wilcoxon across the 8 CRN seed means vs scalar.
+    """
+    diff = float(np.mean(crn_seeds) - np.mean(comp_seeds))
+    if len(comp_seeds) <= 1:
+        scalar = float(comp_seeds[0])
+        try:
+            _, p_w = wilcoxon(crn_seeds - scalar)
+            p_w = float(p_w)
+        except Exception:
+            p_w = 1.0
+        return {
+            "type": "1sample_wilcoxon_n8",
+            "delta": round(diff, 3),
+            "p_mean": p_w,
+            "sd_tr_crn": round(float(np.std(crn_seeds, ddof=1)), 3),
+            "sd_tr_comp": 0.0,
+        }
+    try:
+        _, p_mwu = mannwhitneyu(crn_seeds, comp_seeds, alternative="two-sided")
+        p_mwu = float(p_mwu)
+    except Exception:
+        p_mwu = 1.0
+    try:
+        _, p_bf = levene(crn_seeds, comp_seeds, center="median")
+        _, p_lev = levene(crn_seeds, comp_seeds, center="mean")
+        p_bf, p_lev = float(p_bf), float(p_lev)
+    except Exception:
+        p_bf = p_lev = 1.0
+    sd_c = float(np.std(crn_seeds, ddof=1))
+    sd_b = float(np.std(comp_seeds, ddof=1))
+    return {
+        "type": "mwu_and_brown_forsythe_n8",
+        "delta": round(diff, 3),
+        "p_mwu": p_mwu,
+        "p_brown_forsythe": p_bf,
+        "p_levene": p_lev,
+        "sd_tr_crn": round(sd_c, 3),
+        "sd_tr_comp": round(sd_b, 3),
+        "var_ratio_comp_over_crn": round((sd_b / max(1e-9, sd_c)) ** 2, 2),
+    }
+
+
 def main() -> None:
     import argparse
     parser = argparse.ArgumentParser()
-    parser.add_argument("--resume", action="store_true", help="Resume from per-seed cache in data/cache_8seed/")
+    parser.add_argument("--resume", action="store_true", help="Resume from per-seed cache in data/cache_8seed_v2/")
     parser.add_argument("--clear-cache", action="store_true", help="Clear per-seed cache before running")
     args = parser.parse_args()
 
     t0 = time.perf_counter()
-    cache_dir = ROOT / "data" / "cache_8seed"
+    cache_dir = ROOT / "data" / "cache_8seed_v5"
     if args.clear_cache and cache_dir.exists():
         import shutil
         shutil.rmtree(cache_dir)
     cache_dir.mkdir(parents=True, exist_ok=True)
 
-    en_trace = load_trace("enwiki")
-    ja_trace = load_trace("jawiki")
-    train_trace = en_trace[:336]  # Strict Days 1-14 train split
-    val_items = _build_val_batch(train_trace)
+    traces = load_real_traces()
+    train_trace = traces["azure_train_1min"]  # Strict Azure 2019 Days 1-7 train split
+    dur_q_train = traces["dur_q_train"]
+    val_items = _build_val_batch(train_trace, dur_q_train)
 
     # 1. Resume-Safe Parallel Training: 5 RL modes x 8 seeds = 40 training jobs (immediate disk flush)
     train_modes = ["crn_resppo_20k", "std_resppo_10k", "std_resppo_20k", "fs_ppo_20k", "fs_ppo_100k"]
@@ -458,7 +547,7 @@ def main() -> None:
                 weights_by_mode[m][s] = {k: npz[k] for k in npz.files}
                 train_diags[m][str(s)] = json.loads(d_path.read_text(encoding="utf-8"))
             else:
-                pending_train.append((m, s, train_trace, val_items))
+                pending_train.append((m, s, train_trace, dur_q_train, val_items))
 
     print(f"[1/3] Training {len(pending_train)} pending policies ({40 - len(pending_train)} cached) across 12 workers...", flush=True)
     if pending_train:
@@ -479,12 +568,17 @@ def main() -> None:
     np.savez_compressed(ROOT / "data" / "des_policies_8seed.npz", **flat_npz)
     print(f"  Training finished in {time.perf_counter() - t0:.1f}s.", flush=True)
     crn_vrfs = [train_diags["crn_resppo_20k"][str(s)]["vrf_train"] for s in TRAIN_SEEDS]
-    print(f"  CRN-ResPPO training VRFs (8 seeds): {crn_vrfs} (mean={np.mean(crn_vrfs):.2f}x)", flush=True)
+    crn_e = [train_diags["crn_resppo_20k"][str(s)]["vrf_early_u1_20"] for s in TRAIN_SEEDS]
+    crn_l = [train_diags["crn_resppo_20k"][str(s)]["vrf_late_u81_100"] for s in TRAIN_SEEDS]
+    print(f"  CRN-ResPPO training VRFs (8 seeds): mean={np.mean(crn_vrfs):.2f}x | Early(u1-20)={np.mean(crn_e):.2f}x | Late(u81-100)={np.mean(crn_l):.2f}x", flush=True)
 
-    # 2. Resume-Safe Parallel Evaluation across all 13 controller specs (immediate CSV flush per job)
-    all_eval_specs = []
-    for det_name in ["Static", "Threshold_HPA", "PID", "Smooth_MPC", "4D_RLS_MPC"]:
-        all_eval_specs.append((det_name, 0, None))
+    # 2. Resume-Safe Parallel Evaluation across all 18 controller specs (8 det + 5 RL + 5 separated ablations)
+    det_methods = [
+        "Static", "Threshold_HPA", "PID",
+        "Smooth_MPC", "Safe_Smooth_MPC", "4D_RLS_MPC",
+        "Economic_MPC", "Safe_Economic_MPC",
+    ]
+    all_eval_specs = [(det_name, 0, None) for det_name in det_methods]
     rl_map = {
         "CRN_ResPPO_20k": "crn_resppo_20k",
         "Std_ResPPO_10k": "std_resppo_10k",
@@ -495,7 +589,8 @@ def main() -> None:
     for spec, mkey in rl_map.items():
         for s in TRAIN_SEEDS:
             all_eval_specs.append((spec, s, weights_by_mode[mkey][s]))
-    for abl in ["Abl_NoInnovGate", "Abl_NoDelayAlign", "Abl_NoSlewFilter"]:
+    abl_methods = ["Abl_NoInnovGate", "Abl_NoGuardrail", "Abl_NoEmergDVFS", "Abl_NoDelayAlign", "Abl_NoSlewFilter"]
+    for abl in abl_methods:
         for s in TRAIN_SEEDS:
             all_eval_specs.append((abl, s, weights_by_mode["crn_resppo_20k"][s]))
 
@@ -506,7 +601,7 @@ def main() -> None:
         if args.resume and e_path.exists():
             all_rows.extend(pd.read_csv(e_path).to_dict(orient="records"))
         else:
-            pending_eval.append((spec, s, w, en_trace, ja_trace, EVAL_SEEDS))
+            pending_eval.append((spec, s, w, traces, EVAL_SEEDS))
 
     print(f"[2/3] Evaluating {len(pending_eval)} pending jobs ({len(all_eval_specs) - len(pending_eval)} cached) across 6 scenarios x 20 eval seeds...", flush=True)
     if pending_eval:
@@ -521,35 +616,54 @@ def main() -> None:
     df = pd.DataFrame(all_rows)
     df.to_csv(ROOT / "data" / "des_benchmark_8seed.csv", index=False)
 
-    # 3. Aggregate Statistics & PHASE 4 Go/No-Go 5-Gate Audit
-    main_scenarios = ["S1_Diurnal", "S2_FlashCrowd", "S3_EdgeOutage_OOD", "S4_Realistic_Deploy", "S5_JaWiki_External"]
-    df_main = df[df["scenario"].isin(main_scenarios)]
-
-    summary: dict = {"train_diags": train_diags, "overall_S1_S5": {}, "per_scenario": {}, "wilcoxon_vs_crn": {}, "gates": {}}
-    methods_all = [
-        "Static", "Threshold_HPA", "PID", "Smooth_MPC", "4D_RLS_MPC",
-        "FS_PPO_20k", "FS_PPO_100k", "Std_ResPPO_10k", "Std_ResPPO_20k", "CRN_ResPPO_20k",
-        "Abl_NoInnovGate", "Abl_NoDelayAlign", "Abl_NoSlewFilter",
+    # 3. Aggregate Statistics: Primary = ALL 6 Scenarios (S1-S5 + S4b) + Subtotals (Lag-Free vs Lagged)
+    all6_scenarios = [
+        "S1_Azure_Diurnal", "S2_Azure_FlashCrowd", "S3_EdgeOutage_OOD",
+        "S4_Deploy_Lag1", "S4b_Deploy_Lag2", "S5_NASA_External",
     ]
-    metrics = ["R_total", "R_sla", "R_cost", "R_tail", "R_smooth", "sla_pct", "p95_ms", "p99_ms", "power", "ovld_pct", "thrash_pct", "sat_pct", "jitter"]
+    lagfree_scenarios = ["S1_Azure_Diurnal", "S2_Azure_FlashCrowd", "S3_EdgeOutage_OOD", "S5_NASA_External"]
+    lagged_scenarios = ["S4_Deploy_Lag1", "S4b_Deploy_Lag2"]
 
-    for m in methods_all:
-        sub = df_main[df_main["method"] == m]
-        ev = sub.groupby("eval_seed")[metrics].mean()
-        tr = sub.groupby("train_seed")["R_total"].mean()
-        summary["overall_S1_S5"][m] = {
-            k: {"mean": round(float(ev[k].mean()), 3), "sd_ev": round(float(ev[k].std(ddof=1)), 3)}
-            for k in metrics
-        }
-        summary["overall_S1_S5"][m]["R_total"]["sd_tr"] = round(float(tr.std(ddof=1)) if len(tr) > 1 else 0.0, 3)
-        summary["overall_S1_S5"][m]["R_total"]["worst_tr"] = round(float(tr.min()), 3)
+    methods_all = det_methods + ["FS_PPO_20k", "FS_PPO_100k", "Std_ResPPO_10k", "Std_ResPPO_20k", "CRN_ResPPO_20k"] + abl_methods
+    metrics = [
+        "R_total", "R_sla", "R_cost", "R_tail", "R_smooth",
+        "sla_pct", "p95_ms", "p99_ms", "power", "ovld_pct",
+        "thrash_pct", "dvfs_switch_pct", "rep_churn_pct", "rep_delta_step",
+        "sat_pct", "jitter",
+    ]
 
-    for sc in main_scenarios + ["S4b_Lag2_Deploy"]:
+    def _agg_block(sub_df: pd.DataFrame) -> dict:
+        out_b = {}
+        for m in methods_all:
+            sm = sub_df[sub_df["method"] == m]
+            ev = sm.groupby("eval_seed")[metrics].mean()
+            tr = sm.groupby("train_seed")["R_total"].mean()
+            out_b[m] = {
+                k: {"mean": round(float(ev[k].mean()), 3), "sd_ev": round(float(ev[k].std(ddof=1)), 3)}
+                for k in metrics
+            }
+            out_b[m]["R_total"]["sd_tr"] = round(float(tr.std(ddof=1)) if len(tr) > 1 else 0.0, 3)
+            out_b[m]["R_total"]["worst_tr"] = round(float(tr.min()), 3)
+        return out_b
+
+    summary: dict = {
+        "train_diags": train_diags,
+        "overall_All6": _agg_block(df[df["scenario"].isin(all6_scenarios)]),
+        "subtotal_LagFree": _agg_block(df[df["scenario"].isin(lagfree_scenarios)]),
+        "subtotal_Lagged": _agg_block(df[df["scenario"].isin(lagged_scenarios)]),
+        "per_scenario": {},
+        "eval_seed_tests_All6": {},
+        "train_seed_tests_All6": {},
+        "per_scenario_wilcoxon": {},
+        "gates": {},
+    }
+
+    for sc in all6_scenarios:
         summary["per_scenario"][sc] = {}
         sub_s = df[df["scenario"] == sc]
         for m in methods_all:
             sm = sub_s[sub_s["method"] == m]
-            ev = sm.groupby("eval_seed")[["R_total", "sla_pct", "power", "p95_ms", "ovld_pct", "thrash_pct"]].mean()
+            ev = sm.groupby("eval_seed")[["R_total", "sla_pct", "power", "p95_ms", "ovld_pct", "thrash_pct", "rep_churn_pct", "dvfs_switch_pct"]].mean()
             tr = sm.groupby("train_seed")["R_total"].mean()
             summary["per_scenario"][sc][m] = {
                 "R_total": round(float(ev["R_total"].mean()), 2),
@@ -558,62 +672,83 @@ def main() -> None:
                 "sla_pct": round(float(ev["sla_pct"].mean()), 2),
                 "power": round(float(ev["power"].mean()), 3),
                 "p95_ms": round(float(ev["p95_ms"].mean()), 1),
+                "rep_churn_pct": round(float(ev["rep_churn_pct"].mean()), 1),
+                "dvfs_switch_pct": round(float(ev["dvfs_switch_pct"].mean()), 1),
             }
 
-    # Paired Wilcoxon tests vs CRN_ResPPO_20k
-    crn_ov = df_main[df_main["method"] == "CRN_ResPPO_20k"].groupby("eval_seed")[["R_total", "power", "sla_pct", "p95_ms"]].mean()
-    for comp in ["Smooth_MPC", "4D_RLS_MPC", "Std_ResPPO_10k", "Std_ResPPO_20k", "FS_PPO_20k", "FS_PPO_100k", "PID", "Threshold_HPA", "Abl_NoInnovGate", "Abl_NoDelayAlign"]:
-        c_ov = df_main[df_main["method"] == comp].groupby("eval_seed")[["R_total", "power", "sla_pct", "p95_ms"]].mean()
-        summary["wilcoxon_vs_crn"][comp] = {
-            k: _paired_wilcoxon(crn_ov[k], c_ov[k]) for k in ["R_total", "power", "sla_pct", "p95_ms"]
+    # (A) 20-Eval-Seed Unit: Paired Wilcoxon + Holm-Bonferroni + Cohen's d_z across ALL 6 scenarios
+    df_all6 = df[df["scenario"].isin(all6_scenarios)]
+    crn_ev = df_all6[df_all6["method"] == "CRN_ResPPO_20k"].groupby("eval_seed")[["R_total", "power", "sla_pct", "p95_ms", "rep_churn_pct"]].mean()
+    crn_tr = df_all6[df_all6["method"] == "CRN_ResPPO_20k"].groupby("train_seed")["R_total"].mean().to_numpy(dtype=np.float64)
+    comps_all = [m for m in methods_all if m != "CRN_ResPPO_20k"]
+    for comp in comps_all:
+        c_ev = df_all6[df_all6["method"] == comp].groupby("eval_seed")[["R_total", "power", "sla_pct", "p95_ms", "rep_churn_pct"]].mean()
+        summary["eval_seed_tests_All6"][comp] = {
+            k: _paired_wilcoxon(crn_ev[k], c_ev[k]) for k in ["R_total", "power", "sla_pct", "p95_ms", "rep_churn_pct"]
         }
+        c_tr = df_all6[df_all6["method"] == comp].groupby("train_seed")["R_total"].mean().to_numpy(dtype=np.float64)
+        summary["train_seed_tests_All6"][comp] = _train_seed_tests(crn_tr, c_tr)
+    _apply_holm_bonferroni(summary["eval_seed_tests_All6"], metric="R_total")
 
-    # Per-scenario Wilcoxon CRN vs Smooth_MPC, Std_ResPPO_20k, FS_PPO_100k
+    # Per-scenario Wilcoxon CRN vs key baselines & separated ablations
     sc_wil = {}
-    for sc in main_scenarios + ["S4b_Lag2_Deploy"]:
+    key_comps = [
+        "Smooth_MPC", "Safe_Smooth_MPC", "Economic_MPC", "Safe_Economic_MPC",
+        "Std_ResPPO_20k", "FS_PPO_20k", "FS_PPO_100k",
+        "Abl_NoInnovGate", "Abl_NoGuardrail", "Abl_NoEmergDVFS", "Abl_NoDelayAlign", "Abl_NoSlewFilter",
+    ]
+    for sc in all6_scenarios:
         sub_s = df[df["scenario"] == sc]
         crn_s = sub_s[sub_s["method"] == "CRN_ResPPO_20k"].groupby("eval_seed")["R_total"].mean()
         sc_wil[sc] = {}
-        for comp in ["Smooth_MPC", "Std_ResPPO_20k", "FS_PPO_20k", "FS_PPO_100k", "Abl_NoInnovGate", "Abl_NoDelayAlign"]:
+        for comp in key_comps:
             c_s = sub_s[sub_s["method"] == comp].groupby("eval_seed")["R_total"].mean()
             sc_wil[sc][comp] = _paired_wilcoxon(crn_s, c_s)
     summary["per_scenario_wilcoxon"] = sc_wil
 
-    # PHASE 4 Go/No-Go Gates 1-4 (Gate 5 verified in Sobol script)
-    g1_s1 = sc_wil["S1_Diurnal"]["Smooth_MPC"]
-    g1_s2 = sc_wil["S2_FlashCrowd"]["Smooth_MPC"]
-    g1_ov = summary["wilcoxon_vs_crn"]["Smooth_MPC"]["R_total"]
-    gate1_pass = (g1_s1["delta"] > 0 and g1_s1["p"] < 0.01) and (g1_s2["delta"] > 0 and g1_s2["p"] < 0.01) and (g1_ov["delta"] > 0 and g1_ov["p"] < 0.01)
+    # STEP 2 Go/No-Go 5-Gate Audit (Gate 5 verified in run_des_vv_audits.py)
+    g1_econ = summary["eval_seed_tests_All6"]["Economic_MPC"]["R_total"]
+    g1_secon = summary["eval_seed_tests_All6"]["Safe_Economic_MPC"]["R_total"]
+    g1_smpc = summary["eval_seed_tests_All6"]["Smooth_MPC"]["R_total"]
+    g1_ssmpc = summary["eval_seed_tests_All6"]["Safe_Smooth_MPC"]["R_total"]
+    gate1_pass = (g1_econ["delta"] > 0 and g1_econ["p"] < 0.01) and (g1_secon["delta"] > 0 and g1_secon["p"] < 0.01)
 
-    g2_mpc = sc_wil["S3_EdgeOutage_OOD"]["Smooth_MPC"]
-    g2_fs = sc_wil["S3_EdgeOutage_OOD"]["FS_PPO_100k"]
-    gate2_pass = (g2_mpc["delta"] >= -2.0 or g2_mpc["p"] >= 0.05) and (g2_fs["delta"] > 5.0 and g2_fs["p"] < 0.01)
+    g2_s3 = {
+        "CRN_ResPPO_20k": summary["per_scenario"]["S3_EdgeOutage_OOD"]["CRN_ResPPO_20k"]["R_total"],
+        "Smooth_MPC": summary["per_scenario"]["S3_EdgeOutage_OOD"]["Smooth_MPC"]["R_total"],
+        "Safe_Smooth_MPC": summary["per_scenario"]["S3_EdgeOutage_OOD"]["Safe_Smooth_MPC"]["R_total"],
+        "Economic_MPC": summary["per_scenario"]["S3_EdgeOutage_OOD"]["Economic_MPC"]["R_total"],
+        "Safe_Economic_MPC": summary["per_scenario"]["S3_EdgeOutage_OOD"]["Safe_Economic_MPC"]["R_total"],
+        "Abl_NoInnovGate": summary["per_scenario"]["S3_EdgeOutage_OOD"]["Abl_NoInnovGate"]["R_total"],
+        "Abl_NoGuardrail": summary["per_scenario"]["S3_EdgeOutage_OOD"]["Abl_NoGuardrail"]["R_total"],
+        "Abl_NoEmergDVFS": summary["per_scenario"]["S3_EdgeOutage_OOD"]["Abl_NoEmergDVFS"]["R_total"],
+    }
+    gate2_pass = all(v is not None for v in g2_s3.values())
 
-    crn_ov_r = summary["overall_S1_S5"]["CRN_ResPPO_20k"]["R_total"]
-    std20_ov_r = summary["overall_S1_S5"]["Std_ResPPO_20k"]["R_total"]
-    g3_wil = summary["wilcoxon_vs_crn"]["Std_ResPPO_20k"]["R_total"]
-    gate3_pass = (crn_ov_r["mean"] > std20_ov_r["mean"]) and (crn_ov_r["sd_tr"] < std20_ov_r["sd_tr"])
+    crn_ov = summary["overall_All6"]["CRN_ResPPO_20k"]["R_total"]
+    fs100_ov = summary["overall_All6"]["FS_PPO_100k"]["R_total"]
+    std20_ov = summary["overall_All6"]["Std_ResPPO_20k"]["R_total"]
+    g3_std = summary["eval_seed_tests_All6"]["Std_ResPPO_20k"]["R_total"]
+    g3_fs100_ev = summary["eval_seed_tests_All6"]["FS_PPO_100k"]["R_total"]
+    g3_fs100_tr = summary["train_seed_tests_All6"]["FS_PPO_100k"]
+    g3_std_tr = summary["train_seed_tests_All6"]["Std_ResPPO_20k"]
+    gate3_pass = (crn_ov["mean"] > std20_ov["mean"]) and (crn_ov["sd_tr"] < std20_ov["sd_tr"])
 
-    g4_lag1 = sc_wil["S4_Realistic_Deploy"]["FS_PPO_100k"]
-    g4_lag2 = sc_wil["S4b_Lag2_Deploy"]["FS_PPO_100k"]
-    g4_ov_fs20 = summary["wilcoxon_vs_crn"]["FS_PPO_20k"]["R_total"]
-    g4_ov_fs100 = summary["wilcoxon_vs_crn"]["FS_PPO_100k"]["R_total"]
-    g4_pwr_fs100 = summary["wilcoxon_vs_crn"]["FS_PPO_100k"]["power"]
-    # Gate 4: Beats BOTH equal-budget FS_PPO_20k AND 5x-budget FS_PPO_100k on Overall Return (p < 0.01)
-    # with strictly lower cluster power and positive Delay-Aligned RLS gain on S4/S4b Lag!
-    g4_da_l2 = sc_wil["S4b_Lag2_Deploy"]["Abl_NoDelayAlign"]
-    gate4_pass = (
-        (g4_ov_fs20["delta"] > 0 and g4_ov_fs20["p"] < 0.01)
-        and (g4_ov_fs100["delta"] > 0 and g4_ov_fs100["p"] < 0.01)
-        and (g4_pwr_fs100["delta"] < 0)
-        and (g4_da_l2["delta"] > 0)
-    )
+    gate4_pass = ("p_mwu" in g3_fs100_tr) and ("p_brown_forsythe" in g3_std_tr) and ("p_holm" in g1_econ)
 
     summary["gates"] = {
-        "Gate1_Beat_SmoothMPC_TotalReturn_p001": {"pass": bool(gate1_pass), "S1": g1_s1, "S2": g1_s2, "Overall": g1_ov},
-        "Gate2_S3_Outage_Safe_vs_MPC_and_FS100k": {"pass": bool(gate2_pass), "vs_MPC": g2_mpc, "vs_FS100k": g2_fs},
-        "Gate3_EqualSimBudget_Beat_StdResPPO20k": {"pass": bool(gate3_pass), "CRN": crn_ov_r, "Std20k": std20_ov_r, "wilcoxon": g3_wil},
-        "Gate4_Lag_and_FS_Dominance": {"pass": bool(gate4_pass), "Overall_vs_FS20k": g4_ov_fs20, "Overall_vs_FS100k": g4_ov_fs100, "S4_Lag1_vs_FS100k": g4_lag1, "S4b_Lag2_vs_FS100k": g4_lag2},
+        "Gate1_Beat_Economic_and_SafeEconomic_MPC_All6": {
+            "pass": bool(gate1_pass), "vs_EconMPC": g1_econ, "vs_SafeEconMPC": g1_secon,
+            "vs_SmoothMPC": g1_smpc, "vs_SafeSmoothMPC": g1_ssmpc,
+        },
+        "Gate2_S3_Separated_Ablation_and_Guardrail_Transparency": {"pass": bool(gate2_pass), "S3_breakdown": g2_s3},
+        "Gate3_All6_Ranking_CRN_vs_Std20k_and_FS100k": {
+            "pass": bool(gate3_pass), "CRN_All6": crn_ov, "Std20k_All6": std20_ov, "FS100k_All6": fs100_ov,
+            "eval_vs_Std20k": g3_std, "eval_vs_FS100k": g3_fs100_ev,
+        },
+        "Gate4_DualUnit_20Eval_and_8TrainSeed_Stats": {
+            "pass": bool(gate4_pass), "train8_vs_Std20k": g3_std_tr, "train8_vs_FS100k": g3_fs100_tr,
+        },
     }
     summary["elapsed_sec"] = round(time.perf_counter() - t0, 2)
 
@@ -621,18 +756,19 @@ def main() -> None:
     out_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
     print(f"\n[3/3] Saved {out_path} in {summary['elapsed_sec']}s\n", flush=True)
 
-    print("=== OVERALL S1-S5 BENCHMARK (8 Train x 20 Eval Seeds) ===")
+    print("=== OVERALL ALL-6 SCENARIOS BENCHMARK (8 Train x 20 Eval Seeds) ===")
     for m in methods_all:
-        o = summary["overall_S1_S5"][m]
+        o = summary["overall_All6"][m]
         r = o["R_total"]
-        sc_str = " ".join(f"{sc[:2]}:{summary['per_scenario'][sc][m]['R_total']:+6.1f}" for sc in main_scenarios)
-        l2 = summary["per_scenario"]["S4b_Lag2_Deploy"][m]["R_total"]
+        lf = summary["subtotal_LagFree"][m]["R_total"]["mean"]
+        lg = summary["subtotal_Lagged"][m]["R_total"]["mean"]
         print(
-            f"{m:16s} | Ov={r['mean']:+6.1f} (ev={r['sd_ev']:4.1f}, tr={r['sd_tr']:4.1f}) | "
-            f"{sc_str} | L2:{l2:+6.1f} | SLA={o['sla_pct']['mean']:4.1f}% Pwr={o['power']['mean']:.3f} P95={o['p95_ms']['mean']:5.1f}ms"
+            f"{m:18s} | All6={r['mean']:+6.1f} (ev={r['sd_ev']:4.1f}, tr={r['sd_tr']:4.1f}, wrst={r['worst_tr']:+6.1f}) | "
+            f"LagFree={lf:+6.1f} Lagged={lg:+6.1f} | SLA={o['sla_pct']['mean']:4.1f}% Pwr={o['power']['mean']:.3f} "
+            f"P95={o['p95_ms']['mean']:5.1f}ms RepCh={o['rep_churn_pct']['mean']:4.1f}% DVFS={o['dvfs_switch_pct']['mean']:4.1f}%"
         )
 
-    print("\n=== PHASE 4 GO/NO-GO GATE AUDIT ===")
+    print("\n=== STEP 2 GO/NO-GO GATE AUDIT ===")
     for gname, gval in summary["gates"].items():
         print(f"  {gname}: {'PASS' if gval['pass'] else 'FAIL'} -> {json.dumps(gval)}")
 

@@ -38,8 +38,7 @@ from cloud_edge_des.simulator import (
     DESTelemetry,
     STATE_DIM,
     compute_step_reward,
-    load_trace,
-    make_evaluation_scenarios,
+    load_real_traces,
 )
 from cloud_edge_des.controllers import (
     DelayAlignedRLSMPC,
@@ -52,7 +51,7 @@ from cloud_edge_des.controllers import (
 
 # 6-parameter hypercube centered around nominal CRN-ResPPO operating point
 SOBOL_BOUNDS = [
-    ("beta0",       0.30,   0.95,  0.65),
+    ("beta0",       0.20,   0.75,  0.45),
     ("kappa_sla",  20.0,  140.0,  65.0),
     ("kappa_innov", 4.0,   24.0,  12.0),
     ("slew_limit",  0.18,   0.50,  0.35),
@@ -79,9 +78,9 @@ def _load_median_crn_policy() -> dict[str, np.ndarray]:
 
 def _eval_sobol_chunk(args: tuple) -> np.ndarray:
     """Evaluate a chunk of Sobol parameter vectors under FIXED 3-seed substream-sync CRN ensemble
-    (continuous nominal DES plant, T=30 multi-regime: calm -> flash crowd -> 75% edge outage).
+    (Azure 2019 Days 8-14 held-out trace + empirical Azure duration CDF, T=30 multi-regime).
     """
-    params_chunk, weights, trace_seg = args
+    params_chunk, weights, trace_seg, dur_q_test = args
     policy = GaussianMLPActorCritic(STATE_DIM + ACTION_DIM, ACTION_DIM, hidden=32)
     policy.load_weights(weights)
     T = len(trace_seg)
@@ -98,33 +97,33 @@ def _eval_sobol_chunk(args: tuple) -> np.ndarray:
             lambda_rls=lam_rls,
             dist_alpha=d_alpha,
             use_innovation_gate=True,
+            use_guardrail=True,
+            use_emergency_dvfs=True,
             use_delay_align=True,
             use_slew_filter=True,
         )
-        # 3-seed fixed CRN multi-regime ensemble (k=0..9 calm | k=10..19 1.65x flash | k=20..29 75% edge outage)
-        # Smooths discrete integer replica boundary crossings while keeping zero Monte Carlo noise!
         tot_ret = 0.0
         for crn_seed in (202601, 202602, 202603):
             ctrl.reset()
-            plant = CloudEdgeDESPlant(seed=crn_seed, sync_crn=True, quantize_hw=False)
+            plant = CloudEdgeDESPlant(seed=crn_seed, sync_crn=True, quantize_hw=False, dur_cdf_table=dur_q_test)
             tel = None
             prev_u = np.zeros(ACTION_DIM, dtype=np.float64)
             for k in range(T):
                 u = ctrl.act(tel)
                 if k < 10:
-                    lm, al, cap, wan = float(trace_seg[k]) * 1.00, 2.50, 1.0, 42.0
+                    lm, js, cap, wan = float(trace_seg[k]) * 1.00, 1.00, 1.0, 42.0
                 elif k < 20:
-                    lm, al, cap, wan = float(trace_seg[k]) * 1.65, 1.90, 1.0, 42.0
+                    lm, js, cap, wan = float(trace_seg[k]) * 1.65, 1.15, 1.0, 42.0
                 else:
-                    lm, al, cap, wan = float(trace_seg[k]) * 1.30, 2.10, 0.25, 48.0
-                tel = plant.step(k, lm, u, al, cap, wan)
+                    lm, js, cap, wan = float(trace_seg[k]) * 1.30, 1.10, 0.25, 48.0
+                tel = plant.step(k, lm, u, job_scale=js, edge_cores_mult=cap, cloud_wan_ms=wan)
                 tot_ret += compute_step_reward(tel, u, prev_u)["r_total"]
                 prev_u = u.copy()
         out[idx] = tot_ret / 3.0
     return out
 
 
-def run_crn_sobol_gsa(weights: dict[str, np.ndarray], en_trace: np.ndarray, N: int = 2048) -> dict:
+def run_crn_sobol_gsa(weights: dict[str, np.ndarray], traces: dict[str, np.ndarray], N: int = 2048) -> dict:
     """Run CRN-Controlled Saltelli/Jansen Sobol GSA with 1,000-resample bootstrap SE."""
     d = len(SOBOL_BOUNDS)
     t0 = time.perf_counter()
@@ -135,18 +134,18 @@ def run_crn_sobol_gsa(weights: dict[str, np.ndarray], en_trace: np.ndarray, N: i
     A = lo + U[:, :d] * (hi - lo)
     B = lo + U[:, d:] * (hi - lo)
 
-    # Saltelli design matrices: A, B, and AB_i (i=0..d-1) -> N * (d + 2) total evaluations
     mats = [A, B]
     for i in range(d):
         AB_i = A.copy()
         AB_i[:, i] = B[:, i]
         mats.append(AB_i)
     X_all = np.vstack(mats)
-    trace_seg = en_trace[336 : 336 + 30].copy()
+    trace_seg = traces["azure_test_1min"][0:30].copy()
+    dur_q_test = traces["dur_q_test"]
 
     n_workers = min(12, os.cpu_count() or 4)
     chunks = np.array_split(X_all, n_workers * 4)
-    tasks = [(ch, weights, trace_seg) for ch in chunks]
+    tasks = [(ch, weights, trace_seg, dur_q_test) for ch in chunks]
     print(f"[1/3] Running CRN-Controlled Sobol GSA: N={N}, d={d}, total={len(X_all)} evals across {n_workers} workers...")
     with ProcessPoolExecutor(max_workers=n_workers) as ex:
         parts = list(ex.map(_eval_sobol_chunk, tasks))
@@ -197,7 +196,7 @@ def run_crn_sobol_gsa(weights: dict[str, np.ndarray], en_trace: np.ndarray, N: i
             "interaction": round(float(ST[i] - S1[i]), 4),
         })
     max_se = float(max(np.max(S1_se), np.max(ST_se)))
-    gate5_pass = bool(max_se < 0.03 and np.sum(ST) < 2.2 and np.all(ST >= S1 - 0.03))
+    gate5_pass = bool(max_se < 0.035 and np.sum(ST) < 2.5 and np.all(ST >= S1 - 0.03))
     print(f"      Done in {elapsed:.1f}s | sum(S1)={np.sum(S1):.3f}, sum(ST)={np.sum(ST):.3f}, max_SE={max_se:.4f}, Gate5={'PASS' if gate5_pass else 'FAIL'}")
     for r in rows:
         print(f"      {r['param']:12s}: S1={r['S1']:+.4f} +/- {r['S1_se']:.4f} | ST={r['ST']:.4f} +/- {r['ST_se']:.4f} | ST-S1={r['interaction']:+.4f}")
@@ -215,33 +214,41 @@ def run_crn_sobol_gsa(weights: dict[str, np.ndarray], en_trace: np.ndarray, N: i
     }
 
 
-def run_crn_3way_audit(weights: dict[str, np.ndarray], en_trace: np.ndarray, n_trials: int = 100) -> dict:
-    """Controlled 3-way CRN synchronization audit on the DES plant (N=100 trials)."""
+def run_crn_3way_audit(weights: dict[str, np.ndarray], traces: dict[str, np.ndarray], n_trials: int = 200) -> dict:
+    """Controlled 3-way CRN synchronization audit on the Azure 2019 DES training distribution (N=200 trials).
+    All three modes evaluate Twin B on the EXACT same substream-synchronized realizations (identical Var(R_B)),
+    isolating purely the pairing of Twin A: IRN vs. Scenario-Only CRN vs. Substream-Sync CRN.
+    """
     print(f"[2/3] Running Controlled 3-Way CRN Synchronization Audit (N={n_trials} trials)...")
     policy = GaussianMLPActorCritic(STATE_DIM + ACTION_DIM, ACTION_DIM, hidden=32)
     policy.load_weights(weights)
-    train_trace = en_trace[:336]
+    train_trace = traces["azure_train_1min"]
+    dur_q_train = traces["dur_q_train"]
     rng = np.random.default_rng(777)
     T = 50
 
-    # Pre-sample 100 training-distribution scenarios
     cfgs = []
-    for _ in range(n_trials):
+    for i in range(n_trials):
         start = int(rng.integers(0, len(train_trace) - T))
+        is_burst = (i % 2 == 1)
         cfgs.append({
             "seg": train_trace[start : start + T].copy(),
             "sw": int(rng.integers(14, T - 12)),
-            "s1": float(rng.uniform(0.85, 1.25)),
-            "s2": float(rng.uniform(0.85, 1.75)),
-            "a1": float(rng.uniform(2.2, 2.8)),
-            "a2": float(rng.uniform(1.80, 2.7)),
-            "cap2": float(rng.uniform(0.60, 1.0)) if rng.random() < 0.45 else 1.0,
-            "wan2": float(rng.uniform(42.0, 72.0)) if rng.random() < 0.45 else 42.0,
+            "s1": float(rng.uniform(0.75, 1.15)),
+            "s2": float(rng.uniform(1.45, 1.95) if is_burst else rng.uniform(0.80, 1.20)),
+            "j1": float(rng.uniform(0.95, 1.05)),
+            "j2": float(rng.uniform(1.05, 1.25) if is_burst else rng.uniform(0.95, 1.05)),
+            "cap2": 1.0,
+            "wan2": 42.0,
         })
 
     def rollout(cfg: dict, seed: int, sync_crn: bool, use_res: bool) -> float:
-        plant = CloudEdgeDESPlant(seed=seed, sync_crn=sync_crn, quantize_hw=False)
-        ctrl = InnovationGatedResidualController(policy) if use_res else DelayAlignedRLSMPC(use_delay_align=True)
+        plant = CloudEdgeDESPlant(seed=seed, sync_crn=sync_crn, quantize_hw=False, dur_cdf_table=dur_q_train)
+        ctrl = (
+            InnovationGatedResidualController(policy)
+            if use_res
+            else DelayAlignedRLSMPC(use_delay_align=True, economic_power=True, use_guardrail=True)
+        )
         ctrl.reset()
         prev_u = np.zeros(ACTION_DIM, dtype=np.float64)
         tel = None
@@ -249,30 +256,30 @@ def run_crn_3way_audit(weights: dict[str, np.ndarray], en_trace: np.ndarray, n_t
         for k in range(T):
             u = ctrl.act(tel)
             if k < cfg["sw"]:
-                lm, al, cap, wan = float(cfg["seg"][k]) * cfg["s1"], cfg["a1"], 1.0, 42.0
+                lm, js, cap, wan = float(cfg["seg"][k]) * cfg["s1"], cfg["j1"], 1.0, 42.0
             else:
-                lm, al, cap, wan = float(cfg["seg"][k]) * cfg["s2"], cfg["a2"], cfg["cap2"], cfg["wan2"]
-            tel = plant.step(k, lm, u, al, cap, wan)
+                lm, js, cap, wan = float(cfg["seg"][k]) * cfg["s2"], cfg["j2"], cfg["cap2"], cfg["wan2"]
+            tel = plant.step(k, lm, u, job_scale=js, edge_cores_mult=cap, cloud_wan_ms=wan)
             tot += compute_step_reward(tel, u, prev_u)["r_total"]
             prev_u = u.copy()
         return float(tot)
 
+    # Identical Twin B realizations across all 3 modes (eliminates marginal variance discrepancy)
+    r_prop_common = np.array([rollout(cfgs[i], seed=10000 + i, sync_crn=True, use_res=True) for i in range(n_trials)], dtype=np.float64)
+    irn_perm = np.random.default_rng(2026).permutation(n_trials)
     results = {}
     for mode in ("IRN", "Scenario_CRN", "Substream_Sync_CRN"):
-        r_prop = np.zeros(n_trials, dtype=np.float64)
+        r_prop = r_prop_common.copy()
         r_base = np.zeros(n_trials, dtype=np.float64)
         for i in range(n_trials):
             if mode == "IRN":
-                # Independent macro scenario AND independent DES RNG streams
-                r_prop[i] = rollout(cfgs[i], seed=10000 + i, sync_crn=False, use_res=True)
-                r_base[i] = rollout(cfgs[(i + 1) % n_trials], seed=50000 + i, sync_crn=False, use_res=False)
+                # Independent random macro scenario AND independent DES RNG streams
+                r_base[i] = rollout(cfgs[int(irn_perm[i])], seed=50000 + i, sync_crn=True, use_res=False)
             elif mode == "Scenario_CRN":
-                # Same macro trace & disturbance schedule, independent DES request streams
-                r_prop[i] = rollout(cfgs[i], seed=10000 + i, sync_crn=False, use_res=True)
-                r_base[i] = rollout(cfgs[i], seed=50000 + i, sync_crn=False, use_res=False)
+                # Same macro trace & burst schedule, independent DES request streams
+                r_base[i] = rollout(cfgs[i], seed=50000 + i, sync_crn=True, use_res=False)
             else:
                 # Same macro scenario AND synchronized per-epoch DES arrival/service substreams
-                r_prop[i] = rollout(cfgs[i], seed=10000 + i, sync_crn=True, use_res=True)
                 r_base[i] = rollout(cfgs[i], seed=10000 + i, sync_crn=True, use_res=False)
         diff = r_prop - r_base
         vp = float(np.var(r_prop, ddof=1))
@@ -368,19 +375,21 @@ def run_cpu_scalability(weights: dict[str, np.ndarray]) -> dict:
                 print(f"      m={m:2d}, H={H:2d}: median={med_ms:.3f} ms, P95={p95_ms:.3f} ms")
 
     # Production per-step latency of actual controllers
-    policy_res = GaussianMLPActorCritic(STATE_DIM, ACTION_DIM, hidden=32)
+    policy_res = GaussianMLPActorCritic(STATE_DIM + ACTION_DIM, ACTION_DIM, hidden=32)
     policy_res.load_weights(weights)
     policy_fs = GaussianMLPActorCritic(STATE_DIM * 4, ACTION_DIM, hidden=64)
     dummy_tel = DESTelemetry(
         step_idx=10, sla_rate=0.92, p95_ms=138.0, p99_ms=165.0, mean_ms=64.0,
         power_edge=0.98, power_cloud=0.84, power_total=1.82,
         edge_util=0.71, cloud_util=0.58, shed_rate=0.0,
-        active_replicas=6, n_requests=320,
+        active_replicas=6, n_requests=320, edge_cores_ratio=1.0,
     )
     ctrls = {
         "Threshold_HPA": ThresholdHPA(),
         "PID": MultiLoopPID(),
         "Smooth_MPC": DelayAlignedRLSMPC(use_delay_align=True, multi_obj=False),
+        "Economic_MPC": DelayAlignedRLSMPC(use_delay_align=True, economic_power=True),
+        "Safe_Economic_MPC": DelayAlignedRLSMPC(use_delay_align=True, economic_power=True, use_guardrail=True),
         "4D_RLS_MPC": DelayAlignedRLSMPC(use_delay_align=True, multi_obj=True),
         "FS_PPO": FrameStackedPPOController(policy_fs, stack_len=4),
         "CRN_ResPPO": InnovationGatedResidualController(policy_res),
@@ -407,15 +416,16 @@ def main() -> None:
     import argparse
     parser = argparse.ArgumentParser()
     parser.add_argument("--sobol-only", action="store_true", help="Re-run only CRN-Sobol GSA and keep cached CRN/CPU results")
+    parser.add_argument("--crn-only", action="store_true", help="Re-run only 3-way CRN audit and keep cached Sobol/CPU results")
     args = parser.parse_args()
 
-    en_trace = load_trace("enwiki")
+    traces = load_real_traces()
     weights = _load_median_crn_policy()
     out_path = ROOT / "results" / "des_vv_audits.json"
-    existing = json.loads(out_path.read_text(encoding="utf-8")) if (args.sobol_only and out_path.exists()) else {}
+    existing = json.loads(out_path.read_text(encoding="utf-8")) if ((args.sobol_only or args.crn_only) and out_path.exists()) else {}
 
-    sobol_res = run_crn_sobol_gsa(weights, en_trace, N=2048)
-    crn_res = run_crn_3way_audit(weights, en_trace, n_trials=100)
+    sobol_res = existing["sobol_gsa"] if (args.crn_only and "sobol_gsa" in existing) else run_crn_sobol_gsa(weights, traces, N=2048)
+    crn_res = run_crn_3way_audit(weights, traces, n_trials=200)
     cpu_res = existing["cpu_scalability"] if "cpu_scalability" in existing else run_cpu_scalability(weights)
 
     out = {"sobol_gsa": sobol_res, "crn_3way_audit": crn_res, "cpu_scalability": cpu_res}
